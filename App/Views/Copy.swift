@@ -31,6 +31,20 @@ enum Copy {
             patterns seen before.
             """)
 
+    static let leftOutDays = String(
+        localized: """
+            Days marked here, and the day after, are left out when Vivra looks for connections, so an unusual \
+            day doesn't blur your usual patterns.
+            """)
+
+    /// What a summary needs before it shows something (PLAN Phase 9).
+    static let insightBar = String(
+        localized: """
+            Vivra shows something only when it connects two measures, or finds a clear change against your \
+            usual, with enough days to be confident. When nothing new does, it says so rather than fill the \
+            space. With less than a few weeks of data, nothing can yet.
+            """)
+
     static let healthAccessHint =
         String(
             localized:

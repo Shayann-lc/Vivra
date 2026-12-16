@@ -29,14 +29,18 @@ struct QuickLogDraft: Equatable {
     /// Servings per drink.
     var drinks: [Drink: Int] = [:]
     var meal = false
+    /// Tags for the day (PLAN Phase 9): the day and the one after are left
+    /// out of connection checks.
+    var unwell = false
+    var travelling = false
     var note = ""
     /// Nil logs "now". Otherwise earlier today or yesterday
     /// (`AppModel.backfillRange`).
     var timestamp: Date?
 
     var isEmpty: Bool {
-        mood == nil && energy == nil && stress == nil && drinks.values.allSatisfy { $0 == 0 } && !meal
-            && note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        mood == nil && energy == nil && stress == nil && drinks.values.allSatisfy { $0 == 0 } && !meal && !unwell
+            && !travelling && note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     func entries(at timestamp: Date) -> [LogEntry] {
@@ -56,6 +60,8 @@ struct QuickLogDraft: Equatable {
             )
         }
         if meal { entries.append(LogEntry(kind: .meal, timestamp: timestamp)) }
+        if unwell { entries.append(LogEntry(kind: .unwell, timestamp: timestamp)) }
+        if travelling { entries.append(LogEntry(kind: .travelling, timestamp: timestamp)) }
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { entries.append(LogEntry(kind: .note, timestamp: timestamp, note: trimmed)) }
         return entries
@@ -398,10 +404,12 @@ final class AppModel {
         guard let repository else { return nil }
         let calendar = environment.calendar()
         let today = calendar.day(environment.clock.now)
-        // 90 complete days for patterns, a day more for lags, and today for
-        // the daily check-in.
+        // Insights read 91 complete days and the 14 before them (the rolling
+        // median); Connections read 90 days and a day more for lags. Today
+        // is for the daily check-in.
+        let days = max(PatternRules.patternWindowDays + 1, InsightAnalysis.historyDays)
         return try await repository.dataset(
-            first: calendar.adding(days: -(PatternRules.patternWindowDays + 1), to: today),
+            first: calendar.adding(days: -days, to: today),
             last: today,
             calendar: calendar
         )
@@ -415,7 +423,7 @@ final class AppModel {
             let clock = environment.clock
             let calendar = environment.calendar()
             await Log.insights.measure("Patterns and glance") {
-                patterns = PatternList.build(dataset, clock: clock, calendar: calendar, sourcePolicy: reportPolicy)
+                patterns = InsightList.build(dataset, clock: clock, calendar: calendar, sourcePolicy: reportPolicy)
                 connections = ConnectionBoard.build(
                     dataset, clock: clock, calendar: calendar, sourcePolicy: reportPolicy)
                 glance = TodayGlance.build(dataset, clock: clock, calendar: calendar, sourcePolicy: reportPolicy)
@@ -505,17 +513,11 @@ final class AppModel {
         let clock = environment.clock
         do {
             guard let dataset = try await analysisDataset() else { return }
+            let history = try await insightHistory(repository)
+            let policy = reportPolicy
             let report: InsightReport = await Log.insights.measure("Build report") {
-                switch kind {
-                case .weekly:
-                    WeeklyReportBuilder.build(dataset, clock: clock, calendar: calendar, sourcePolicy: reportPolicy)
-                case .daily:
-                    DailyCheckInBuilder.build(dataset, clock: clock, calendar: calendar, sourcePolicy: reportPolicy)
-                case .monthly:
-                    MonthlyReportBuilder.build(dataset, clock: clock, calendar: calendar, sourcePolicy: reportPolicy)
-                case .feelingOff:
-                    FeelingOffBuilder.build(dataset, clock: clock, calendar: calendar, sourcePolicy: reportPolicy)
-                }
+                InsightReports.build(
+                    kind, dataset: dataset, history: history, clock: clock, calendar: calendar, sourcePolicy: policy)
             }
             let summary = await Log.narrative.measure("Compose summary") {
                 await SummaryComposer.compose(report, narrator: environment.makeNarrator(), evidence: Self.evidence)
@@ -539,6 +541,16 @@ final class AppModel {
         } catch {
             Log.app.failure("Report failed", code: (error as NSError).code)
         }
+    }
+
+    /// What recent summaries showed, read back from the saved reports, so an
+    /// insight repeats only when it changed and threads can be followed up
+    /// (PLAN Phase 9).
+    private func insightHistory(_ repository: HealthRepository) async throws -> InsightHistory {
+        let calendar = environment.calendar()
+        let earliest = calendar.adding(days: -InsightAnalysis.historyDays, to: calendar.day(environment.clock.now))
+        let reports = try await repository.allReports().filter { $0.periodEnd >= earliest }
+        return InsightHistory(reports: reports.map { ($0.kind, $0.periodEnd, $0.summary.findings) })
     }
 
     // MARK: Daily check-in and widget

@@ -75,8 +75,11 @@ import Testing
         let summary = try #require(try readSummary(harness))
         #expect(summary.day == "2026-03-31")
         #expect(summary.headline == report.summary.draft.headline)
-        #expect(summary.sentences == Array(report.summary.draft.bullets.prefix(2).map(\.text)))
+        // The first two sentences of the check-in, which is one insight's
+        // paragraph.
         #expect(summary.sentences.count == 2)
+        let first = try #require(summary.sentences.first)
+        #expect(report.summary.draft.bullets.first?.text.hasPrefix(first) == true)
         #expect(!summary.writtenByModel)
         #expect(harness.widget.reloads.withLock { $0 } >= 1)
         #if !targetEnvironment(simulator)

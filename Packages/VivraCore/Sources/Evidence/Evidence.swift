@@ -17,8 +17,21 @@ public enum EvidenceKey: Hashable, Codable, Sendable {
             self = .correlation(x: correlation.x, y: correlation.y, lag: correlation.lag)
         case .groupDifference(let difference):
             self = .groupDifference(difference.condition, outcome: difference.outcome)
+        case .insight(let insight):
+            guard let link = insight.researchLink else { return nil }
+            self = .correlation(x: link.behaviour, y: link.outcome, lag: link.lag)
         default: return nil
         }
+    }
+}
+
+extension Insight {
+    /// The day-level connection a research card can match: the insight's own
+    /// connection, or for a change, the connection that supports it. Weekly
+    /// weight connections have no cards.
+    var researchLink: LinkResult? {
+        guard let link = link ?? supportingLink, !link.weekly else { return nil }
+        return link
     }
 }
 
@@ -40,6 +53,9 @@ public enum EvidenceDirection: String, Codable, Sendable {
         switch finding.detail {
         case .correlation(let correlation): difference = correlation.highGroupMedianY - correlation.lowGroupMedianY
         case .groupDifference(let group): difference = group.withConditionMedian - group.withoutConditionMedian
+        case .insight(let insight):
+            guard let link = insight.researchLink else { return nil }
+            difference = link.difference
         default: return nil
         }
         guard difference != 0 else { return nil }

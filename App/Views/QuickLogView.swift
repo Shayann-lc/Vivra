@@ -39,6 +39,15 @@ struct QuickLogView: View {
                     Text(Copy.drinkEstimates)
                 }
 
+                Section {
+                    Toggle(isOn: $draft.unwell) { Label("Felt unwell", systemImage: "bed.double") }
+                    Toggle(isOn: $draft.travelling) { Label("Travelling", systemImage: "airplane") }
+                } header: {
+                    Text("Was today different?")
+                } footer: {
+                    Text(Copy.leftOutDays)
+                }
+
                 Section("Note") {
                     TextField("Anything else? (optional)", text: $draft.note, axis: .vertical)
                         .focused($noteFocused)

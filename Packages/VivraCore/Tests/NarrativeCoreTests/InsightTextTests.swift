@@ -170,3 +170,42 @@ private func unlinked(_ violations: [NarrativeViolation]) -> [NarrativeViolation
         }
     }
 }
+
+@Suite struct InsightEvidenceTests {
+    private func problems(_ text: String) -> [String] {
+        let terms = StyleGuide.bannedTerms + StyleGuide.causalPhrases + StyleGuide.researchPhrases
+        return terms.filter { NarrativeValidator.containsPhrase($0, in: text) }
+    }
+
+    @Test func pairsEachBehaviourDayWithTheOutcomeAfterIt() {
+        let link = alcoholLink()
+        let day = link.highDays[0]
+        let next = Day(year: day.year, month: day.month, day: day.day + 1)
+        let insight = Insight(
+            subject: .connection(link), supportingLink: nil, significance: [.bothHalves], experiment: nil,
+            followUp: nil, status: .new, score: 0.5,
+            trace: [
+                TraceRow(role: .highBehaviour, metric: .alcohol, day: day, value: 2, link: link.id),
+                TraceRow(role: .highOutcome, metric: .heartRateVariability, day: next, value: 41, link: link.id),
+                TraceRow(role: .lowBehaviour, metric: .alcohol, day: next, value: 0, link: link.id),
+                TraceRow(
+                    role: .lowOutcome, metric: .heartRateVariability, day: next, value: 52, link: link.id),
+            ])
+        let groups = InsightEvidence.groups(for: insight)
+        #expect(groups.count == 2)
+        #expect(groups[0].title.hasPrefix("Days with any alcohol"))
+        #expect(groups[0].title.contains("the next day"))
+        #expect(groups[0].lines.count == 1)
+        #expect(groups[0].lines[0].value.contains("41 ms"))
+        #expect(groups[1].title.hasPrefix("Days with no alcohol"))
+        for text in groups.map(\.title) + InsightEvidence.method(for: insight) {
+            #expect(problems(text).isEmpty, "\(text)")
+        }
+    }
+
+    @Test func percentagesStayReadable() {
+        #expect(InsightEvidence.percent(0.0005) == "less than 0.1%")
+        #expect(InsightEvidence.percent(0.004) == "0.4%")
+        #expect(InsightEvidence.percent(0.25) == "25%")
+    }
+}

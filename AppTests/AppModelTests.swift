@@ -138,10 +138,12 @@ import Testing
         draft.mood = 4
         draft.drinks[.coffee] = 2
         draft.note = "  lunch outside  "
+        draft.travelling = true
         #expect(await harness.model.saveQuickLog(draft))
 
         let logs = harness.model.todayLogs
-        #expect(logs.count == 3)
+        #expect(logs.count == 4)
+        #expect(logs.contains { $0.kind.rawValue == "travelling" })
         #expect(logs.contains { $0.kind.rawValue == "mood" && $0.scale == 4 })
         #expect(logs.contains { $0.kind.rawValue == "drink" && $0.amount == 190 })
         #expect(logs.contains { $0.note == "lunch outside" })
@@ -217,9 +219,9 @@ import Testing
         #expect(harness.model.latestReport(.weekly)?.summary.draft.bullets.isEmpty == false)
     }
 
-    /// Connections makes the same checks as the Patterns list, so a found
-    /// connection is exactly a listed pattern (PLAN Phase 7).
-    @Test func connectionsMatchThePatternsList() async throws {
+    /// Connections keeps its 17 checks (PLAN Phase 7); Patterns lists the
+    /// connections and changes that cleared the Phase 9 bar.
+    @Test func connectionsAndPatternsFillFromSampleData() async throws {
         let harness = Self.makeHarness(sampleData: true)
         defer { harness.cleanUp() }
         await harness.model.start()
@@ -227,12 +229,13 @@ import Testing
 
         let board = try #require(harness.model.connections)
         #expect(board.rows.count == 17)
-        let found = board.found.map(\.id).sorted()
-        let patterns = harness.model.patterns.map(\.id).filter { $0.hasPrefix("pattern.") }.sorted()
-        #expect(!found.isEmpty)
-        #expect(found == patterns)
+        #expect(!board.found.isEmpty)
         let finding = try #require(board.found.first?.status.finding)
         #expect(harness.model.connectionDays(finding)?.pairs.isEmpty == false)
+
+        let patterns = harness.model.patterns.map(\.id)
+        #expect(!patterns.isEmpty)
+        #expect(patterns.allSatisfy { $0.hasPrefix("link.") || $0.hasPrefix("change.") })
     }
 
     /// Research notes are picked in Swift and saved with the summary
@@ -281,7 +284,7 @@ import Testing
 
         let report = harness.model.latestReport(.daily)
         #expect(report?.kind.rawValue == "daily")
-        #expect(report?.summary.draft.headline == "Not enough data for a check-in yet")
+        #expect(report?.summary.draft.headline == "Nothing new cleared the bar today")
         #expect(harness.model.latestReport(.weekly) == nil)
     }
 

@@ -2,7 +2,9 @@ import Evidence
 import Foundation
 import InsightEngine
 import NarrativeCore
+import SyncCore
 import Testing
+import VivraModel
 
 @testable import NarrativeEvals
 
@@ -389,8 +391,15 @@ private struct FailingNarrator: Narrator {
                 if let experiment = insight.experiment { texts.append(InsightText.experiment(experiment)) }
                 if let watch = InsightText.watchNext(insight) { texts.append(watch) }
                 if let followUp = insight.followUp { texts.append(InsightText.followUp(followUp)) }
+                texts += InsightEvidence.method(for: insight)
+                let groups = InsightEvidence.groups(for: insight)
+                texts += groups.map(\.title)
+                // Every trace row is listed, two to a line for pairs.
+                let lines = groups.reduce(0) { $0 + $1.lines.count }
+                #expect(lines > 0 && lines <= insight.trace.count, "\(finding.id)")
             case .threadUpdate(let update):
                 texts.append(InsightText.update(update))
+                if let followUp = update.followUp { texts.append(InsightText.followUp(followUp)) }
             default:
                 continue
             }
@@ -402,5 +411,60 @@ private struct FailingNarrator: Narrator {
             }
         }
         #expect(checked >= 20)
+    }
+}
+
+/// What the app's own tests rely on, with the app's sample data and clock
+/// (AppTests can't import packages, so the package checks it here).
+@Suite struct AppSampleDataTests {
+    /// 2026-03-31, 23:33 UTC, as in AppTests.
+    static let now = Date(timeIntervalSince1970: 1_775_000_000)
+    static let calendar = DayCalendar(timeZone: TimeZone(identifier: "UTC")!)
+    static let dataset = EvalCorpus.dataset(SampleData.generate(now: now, calendar: calendar))
+
+    static func report(_ kind: ReportKind, at now: Date = now, history: InsightHistory = .empty) -> InsightReport {
+        InsightReports.build(kind, dataset: dataset, history: history, clock: FixedClock(now), calendar: calendar)
+    }
+
+    @Test func theWeeklySummaryHasAThreadWithAResearchNote() {
+        let weekly = Self.report(.weekly)
+        #expect(!weekly.findings.isEmpty)
+        let notes = EvidenceMatcher.notes(for: weekly.findings, kind: .weekly, library: .includingDrafts)
+        #expect(!notes.isEmpty)
+        #expect(
+            EvidenceMatcher.notes(for: Self.report(.feelingOff).findings, kind: .feelingOff, library: .includingDrafts)
+                .isEmpty)
+    }
+
+    @Test func theCheckInGivesTheWidgetTwoSentences() {
+        let daily = Self.report(.daily)
+        #expect(daily.findings.count == 1)
+        let draft = TemplateRenderer.render(daily.findings, kind: .daily)
+        #expect(WidgetText.sentences(from: draft).count == 2)
+        // The next day, what was shown isn't repeated.
+        let history = InsightHistory(reports: [(.daily, daily.periodEnd, daily.findings)])
+        let nextDay = Self.report(.daily, at: Self.now.addingTimeInterval(24 * 3600), history: history)
+        #expect(!nextDay.findings.contains { $0.id == daily.findings.first?.id })
+    }
+
+    @Test func patternsListInsightsThatPassTheBar() {
+        let list = InsightList.build(Self.dataset, clock: FixedClock(Self.now), calendar: Self.calendar)
+        #expect(!list.isEmpty)
+        for finding in list {
+            guard case .insight(let insight) = finding.detail else {
+                Issue.record("\(finding.id) isn't an insight")
+                continue
+            }
+            #expect(InsightBar.passes(insight))
+        }
+    }
+
+    @Test func noDataMeansNothingClearedTheBar() {
+        let empty = HealthDataset()
+        for kind in [ReportKind.daily, .weekly, .monthly] {
+            let report = InsightReports.build(
+                kind, dataset: empty, history: .empty, clock: FixedClock(Self.now), calendar: Self.calendar)
+            #expect(report.findings.isEmpty)
+        }
     }
 }

@@ -415,6 +415,11 @@ public struct InsightAnalysis: Sendable {
     let metrics: DailyMetrics
     let calendar: DayCalendar
 
+    /// Days before today the analysis reads: the 91-day window and the 14
+    /// days the rolling median looks back from its first day. Load at least
+    /// this many, plus today.
+    public static let historyDays = LinkRules.windowDays + LinkRules.rollingHalfWidth
+
     public static func build(
         _ dataset: HealthDataset,
         clock: any Clock,

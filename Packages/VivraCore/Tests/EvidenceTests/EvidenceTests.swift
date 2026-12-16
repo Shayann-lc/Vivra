@@ -1,10 +1,10 @@
 import Foundation
-import InsightEngine
 import NarrativeCore
 import Testing
 import VivraModel
 
 @testable import Evidence
+@testable import InsightEngine
 
 /// Hand-made findings, so each matcher rule is tested on its own.
 enum Make {
@@ -43,6 +43,33 @@ enum Make {
         #expect(note.agreement == .agrees)
         #expect(note.findingID == Make.alcoholLowersHRV.id)
         #expect(note.revision == drafts.card(id: note.cardID)?.revision)
+    }
+
+    @Test func insightsMatchByTheirConnection() throws {
+        let start = Day(year: 2026, month: 9, day: 16)
+        let link = LinkResult(
+            behaviour: .alcohol, outcome: .heartRateVariability, lag: 1, r: -0.4, pairedDays: 84, pValue: 0.001,
+            adjustedPValue: 0.01, confidence: .high, split: .noneVersusSome, lowGroupMaxX: 0, highGroupMinX: 1,
+            lowGroupMedianY: 50, highGroupMedianY: 43, lowDays: [start], highDays: [start], adjustedDifference: -7,
+            stable: true, firstDay: start, lastDay: start, excludedDays: 0, goesAlongWith: nil, overlapping: [])
+        let insight = Insight(
+            subject: .connection(link), supportingLink: nil, significance: [.bothHalves], experiment: nil,
+            followUp: nil, status: .new, score: 0.5, trace: [])
+        let finding = Finding(id: insight.id, detail: .insight(insight))
+        let note = try #require(EvidenceMatcher.match(finding, library: drafts))
+        #expect(note.cardID == "alcohol.hrv.nextNight")
+        #expect(note.agreement == .agrees)
+
+        // A different delay is a different pattern: no card.
+        let sameDay = LinkResult(
+            behaviour: .alcohol, outcome: .heartRateVariability, lag: 0, r: -0.4, pairedDays: 84, pValue: 0.001,
+            adjustedPValue: 0.01, confidence: .high, split: .noneVersusSome, lowGroupMaxX: 0, highGroupMinX: 1,
+            lowGroupMedianY: 50, highGroupMedianY: 43, lowDays: [start], highDays: [start], adjustedDifference: -7,
+            stable: true, firstDay: start, lastDay: start, excludedDays: 0, goesAlongWith: nil, overlapping: [])
+        let other = Insight(
+            subject: .connection(sameDay), supportingLink: nil, significance: [.bothHalves], experiment: nil,
+            followUp: nil, status: .new, score: 0.5, trace: [])
+        #expect(EvidenceMatcher.match(Finding(id: other.id, detail: .insight(other)), library: drafts) == nil)
     }
 
     @Test func releaseBuildsShowOnlySignedOffCards() {

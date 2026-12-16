@@ -316,7 +316,8 @@ public enum InsightText {
         }
     }
 
-    /// Where a thread from an earlier summary stands.
+    /// Where a thread from an earlier summary stands. Its experiment's
+    /// follow-up is fixed text shown beside it (`followUp(_:)`).
     public static func update(_ update: ThreadUpdate) -> String {
         var text: String
         switch update.previous.subject {
@@ -350,7 +351,6 @@ public enum InsightText {
                     + "no longer clear in your last 13 weeks."
                 : "In your last 13 weeks, \(tendency) still."
         }
-        if let followUp = update.followUp { text += " " + self.followUp(followUp) }
         return text.firstUppercased
     }
 

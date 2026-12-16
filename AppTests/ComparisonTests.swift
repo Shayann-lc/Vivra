@@ -77,7 +77,7 @@ import Testing
         await model.createReport(.monthly)
         await model.createReport(.feelingOff)
 
-        #expect(model.latestReport(.monthly)?.summary.draft.headline == "Not enough data for a monthly summary yet")
+        #expect(model.latestReport(.monthly)?.summary.draft.headline == "Nothing new cleared the bar this month")
         #expect(model.latestReport(.feelingOff)?.summary.draft.headline == "Nothing stood out in today's data")
     }
 }

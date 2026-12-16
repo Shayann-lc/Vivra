@@ -38,7 +38,7 @@ let package = Package(
             dependencies: ["Evidence", "InsightEngine", "NarrativeCore", "SyncCore", "VivraModel"]),
         .testTarget(
             name: "NarrativeEvalsTests",
-            dependencies: ["NarrativeEvals", "Evidence", "InsightEngine", "NarrativeCore", "VivraModel"]),
+            dependencies: ["NarrativeEvals", "Evidence", "InsightEngine", "NarrativeCore", "SyncCore", "VivraModel"]),
         .testTarget(name: "EvidenceTests", dependencies: ["Evidence", "InsightEngine", "NarrativeCore", "VivraModel"]),
         .testTarget(name: "NormsTests", dependencies: ["Norms", "InsightEngine", "NarrativeCore"]),
         .testTarget(name: "GamificationTests", dependencies: ["Gamification", "VivraModel", "NarrativeCore"]),

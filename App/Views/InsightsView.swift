@@ -50,7 +50,9 @@ private struct SummariesView: View {
                         "Patterns", value: model.patterns.isEmpty ? "None yet" : "\(model.patterns.count)")
                 }
             } footer: {
-                Text("Patterns Vivra has found across your last 90 days, with how confident it is in each.")
+                Text(
+                    "Connections and changes in your last 13 weeks that cleared Vivra's bar, with how confident it is in each."
+                )
             }
 
             Section {
@@ -136,14 +138,17 @@ private struct ReportBlock: View {
         case .daily:
             String(
                 localized:
-                    "A short look at last night and today next to your usual, plus anything unusual and one pattern to notice."
+                    "The most useful new thing in your data today, if anything new cleared Vivra's bar. Today shows your numbers next to your usual."
             )
         case .weekly:
-            String(localized: "A summary of your last 7 days, with patterns and trends from recent weeks.")
+            String(
+                localized:
+                    "Up to three threads from your recent weeks: what changed, what tends to go with it, what didn't change, and what to watch next."
+            )
         case .monthly:
             String(
                 localized:
-                    "A deeper look at your last 30 days next to the 30 before, with every pattern and trend Vivra has found."
+                    "Changes over the last 30 and 90 days, connections that cleared the bar, and where earlier threads stand now."
             )
         case .feelingOff:
             String(localized: "Things in today's data that stood out.")
@@ -164,12 +169,20 @@ struct ReportSection: View {
                     .foregroundStyle(.secondary)
             }
             ForEach(Array(summary.draft.bullets.enumerated()), id: \.offset) { _, bullet in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(bullet.text)
-                    if summary.findings.first(where: { $0.id == bullet.findingID })?.suggestProfessional == true {
-                        Label(Copy.professionalNote, systemImage: "info.circle")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                let finding = summary.findings.first { $0.id == bullet.findingID }
+                switch finding?.detail {
+                case .some(.insight(let insight)):
+                    InsightRows(insight: insight, text: bullet.text)
+                case .some(.threadUpdate(let update)):
+                    ThreadUpdateRows(update: update, text: bullet.text)
+                default:
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(bullet.text)
+                        if finding?.suggestProfessional == true {
+                            Label(Copy.professionalNote, systemImage: "info.circle")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
                 if let note = summary.note(for: bullet.findingID), let display = ResearchNoteView.display(note) {
@@ -197,16 +210,8 @@ struct ReportSection: View {
 
     private var emptyText: String {
         switch report.kind {
-        case .daily:
-            String(localized: "There isn't enough recent data for a check-in yet. It needs at least a week of history.")
-        case .weekly:
-            String(
-                localized:
-                    "There isn't enough data from the last 7 days yet. Summaries need at least 3 days of a metric.")
-        case .monthly:
-            String(
-                localized:
-                    "There isn't enough data from the last 30 days yet. Monthly summaries need 10 days of a metric.")
+        case .daily, .weekly, .monthly:
+            Copy.insightBar
         case .feelingOff:
             String(
                 localized:
@@ -227,29 +232,130 @@ struct ReportSection: View {
     }
 }
 
-/// Every current pattern and trend, in Vivra's own template wording.
+/// One insight in a summary (PLAN Phase 9): its paragraph, then the fixed
+/// parts shown beside it, and a link to the data behind it.
+private struct InsightRows: View {
+    let insight: Insight
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(InsightText.status(insight.status, kind: insight.kind))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tint)
+            Text(text)
+            Text(InsightText.evidence(for: insight))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 2)
+        InsightDetails(insight: insight)
+        NavigationLink {
+            InsightEvidenceView(insight: insight)
+        } label: {
+            IconText(symbol: "list.bullet.rectangle", text: String(localized: "See the data behind this"))
+        }
+    }
+}
+
+/// Why it matters, last week's idea, something to try and what to watch
+/// next: fixed text, never the model's.
+private struct InsightDetails: View {
+    let insight: Insight
+
+    var body: some View {
+        let why = InsightText.whyItMatters(insight)
+        if !why.isEmpty {
+            InsightPart(title: String(localized: "Why it matters"), lines: why)
+        }
+        if let followUp = insight.followUp {
+            InsightPart(title: String(localized: "Following up"), lines: [InsightText.followUp(followUp)])
+        }
+        if let experiment = insight.experiment {
+            InsightPart(title: String(localized: "Something to try"), lines: [InsightText.experiment(experiment)])
+        }
+        if let watch = InsightText.watchNext(insight) {
+            InsightPart(title: String(localized: "What to watch next"), lines: [watch])
+        }
+    }
+}
+
+private struct InsightPart: View {
+    let title: String
+    let lines: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                Text(line)
+                    .font(.subheadline)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A thread from an earlier summary and where it stands now.
+private struct ThreadUpdateRows: View {
+    let update: ThreadUpdate
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(
+                "Since \(Formatting.shortDate(update.shownOn)) · \(InsightText.status(update.status, kind: update.previous.kind))"
+            )
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+            Text(text)
+            if let followUp = update.followUp {
+                Text(InsightText.followUp(followUp))
+                    .font(.subheadline)
+            }
+        }
+        .padding(.vertical, 2)
+        NavigationLink {
+            InsightEvidenceView(update: update)
+        } label: {
+            IconText(symbol: "list.bullet.rectangle", text: String(localized: "See the data behind this"))
+        }
+    }
+}
+
+/// Every connection and change that cleared the bar, in Vivra's own
+/// template wording.
 struct PatternsView: View {
     let model: AppModel
 
     var body: some View {
         List {
             if model.patterns.isEmpty {
-                Text(
-                    "No patterns yet. Vivra needs at least two weeks of overlapping data, "
-                        + "and only shows patterns that are unlikely to be chance."
-                )
-                .foregroundStyle(.secondary)
+                Text(Copy.insightBar)
+                    .foregroundStyle(.secondary)
             }
             ForEach(model.patterns) { finding in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(TemplateRenderer.sentence(for: finding))
-                    if let confidence = finding.detail.confidence {
-                        Text("\(confidence.rawValue.capitalized) confidence")
-                            .font(.caption.bold())
-                            .foregroundStyle(.secondary)
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(TemplateRenderer.sentence(for: finding))
+                        if let confidence = finding.detail.confidence {
+                            Text("\(confidence.rawValue.capitalized) confidence")
+                                .font(.caption.bold())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                    if case .insight(let insight) = finding.detail {
+                        InsightDetails(insight: insight)
+                        NavigationLink {
+                            InsightEvidenceView(insight: insight)
+                        } label: {
+                            IconText(
+                                symbol: "list.bullet.rectangle", text: String(localized: "See the data behind this"))
+                        }
                     }
                 }
-                .padding(.vertical, 2)
             }
             Section {
             } footer: {

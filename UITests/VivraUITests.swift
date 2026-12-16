@@ -58,6 +58,7 @@ final class VivraUITests: XCTestCase {
                 _ = XCTWaiter.wait(
                     for: [XCTestExpectation(description: "Let the summary finish appearing")], timeout: 2)
                 audit(app, screenshot: "07b Weekly summary")
+                insightEvidence(app)
                 researchSources(app)
             default:
                 break
@@ -142,6 +143,33 @@ final class VivraUITests: XCTestCase {
         audit(app, screenshot: "07f Research sources")
         app.buttons["Done"].tap()
         XCTAssertTrue(sources.waitForNonExistence(timeout: timeout), "Sources sheet closed")
+    }
+
+    /// The data behind the weekly summary's first insight (PLAN Phase 9).
+    private func insightEvidence(_ app: XCUIApplication) {
+        // The check-in above the weekly summary has one too; take whichever
+        // is on screen, scrolling either way to find one.
+        let links = app.buttons.matching(NSPredicate(format: "label == 'See the data behind this'"))
+        func onScreen() -> XCUIElement? { links.allElementsBoundByIndex.first { $0.isHittable } }
+        var found = onScreen()
+        for _ in 0..<6 where found == nil {
+            app.swipeUp()
+            found = onScreen()
+        }
+        for _ in 0..<12 where found == nil {
+            app.swipeDown()
+            found = onScreen()
+        }
+        guard let link = found else {
+            XCTFail("No link to the data behind an insight")
+            return
+        }
+        let evidence = app.navigationBars["Data Behind This"]
+        tap(link, until: evidence, auditing: nil, screenshot: nil)
+        audit(app, screenshot: "07g Data behind an insight")
+        let back = app.navigationBars.buttons.firstMatch
+        if back.waitForExistence(timeout: 5) { back.tap() }
+        XCTAssertTrue(evidence.waitForNonExistence(timeout: timeout), "Back from the data behind an insight")
     }
 
     private func completeOnboarding(_ app: XCUIApplication, audited: Bool) {
