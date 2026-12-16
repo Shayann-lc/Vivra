@@ -3,7 +3,6 @@ import VivraModel
 
 /// Thresholds for changes (PLAN Phase 9).
 public enum ChangeRules {
-    /// The measures a change can be about.
     /// The measures a change can be about: the connection outcomes, which
     /// a change can be explained by, and weight.
     public static let measures: [Metric] = [

@@ -354,3 +354,67 @@ off in `docs/EVIDENCE.md`.
 2. For each card you approve, set it to `ready` as described there. ✅ A Release build
    then shows it.
 
+
+# Phase 9 device steps
+
+Use a phone with at least 13 weeks of Health data and some Quick Log entries, or a
+Debug build with `-sample-data` (see above). With less than a few weeks of data,
+every summary should say nothing cleared the bar.
+
+## A. Quick Log
+
+1. Open Quick Log. ✅ A "Was today different?" section has **Felt unwell** and
+   **Travelling** toggles, and its footer says those days and the day after are left
+   out of connection checks.
+2. Turn on Travelling and save. ✅ "Logged recently" lists "Travelling". It isn't
+   written to Apple Health.
+3. A day later, open the data behind a connection (step C1). ✅ "How Vivra checked"
+   counts the left-out days and says which kinds of day are left out, with no word
+   suggesting illness.
+
+## B. Summaries and the weekly story
+
+1. Insights › Summaries › Create a New Weekly Summary. ✅ Up to three items. Each
+   starts with a status (New, Continuing, Easing, Back to usual, No longer clear),
+   then one paragraph, then a line with the dates, the number of days or weeks, the
+   size of the difference and a confidence word.
+2. ✅ Every paragraph connects two or more measures, or describes a change against
+   your usual range with what moved alongside it and what stayed the same. No
+   paragraph is only a week-on-week average.
+3. ✅ Under an item: "Why it matters" (numbers from your own data, nothing about what
+   they mean for health), and where offered, "Something to try" ("To test this, you
+   could…") and "What to watch next".
+4. Create the weekly summary again the next day. ✅ The same items aren't repeated as
+   new unless they changed; a previous week's thread shows "Since *date* ·
+   *status*", and a previous experiment shows "Following up".
+5. Create a check-in and a monthly summary. ✅ Each shows only items that cleared the
+   bar, or says "Nothing new cleared the bar today" (this month).
+6. ✅ The Daily Summary widget shows the check-in's headline and its first two
+   sentences, whole.
+7. With Apple Intelligence on, create a weekly summary. ✅ The paragraph never links
+   two measures that the item doesn't, and the note says it was written on this
+   iPhone from numbers Vivra calculated.
+
+## C. The data behind an insight
+
+1. Tap **See the data behind this** under an item. ✅ "Data Behind This" opens with
+   "How Vivra checked" (delays tried, the comparison, the chance of a link this clear
+   in shuffled data after allowing for every check, both halves, left-out days),
+   then each group of days with its values, by date.
+2. ✅ The medians in the paragraph match the values listed (count them for one item).
+3. Insights › Summaries › Patterns. ✅ The count matches the list; each pattern shows
+   its evidence, why it matters, and a link to its data.
+
+## D. Accessibility
+
+1. With VoiceOver on, swipe through a weekly summary and the data behind an item. ✅
+   Each part is read in order with its heading, and each day in the data is read as
+   one row with its date and values ("2 drinks · 41 ms").
+2. Set the largest accessibility text size. ✅ Summaries, Patterns and Data Behind
+   This are readable with no clipped text.
+
+## E. Performance
+
+1. With 13 weeks or more of data, create a weekly summary. ✅ It appears within a few
+   seconds (the analysis takes about 0.15 s on Linux in release; allow more on an
+   older phone).

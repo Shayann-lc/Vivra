@@ -640,24 +640,33 @@ the bar below, and the story's main point never appeared. Root causes:
   energy, stress). Lags 0–7 days, starting at 1 when a daytime behaviour meets a morning
   outcome. Values become deviations from the person's own weekday pattern and a centred
   29-day rolling median, then ranks. The statistic is the largest |r| across lags; its
-  p-value comes from shuffling the behaviour in 7-day blocks (fixed seed per check), which
-  accounts for the lag search, weekly rhythm and runs of similar days. Benjamini–Hochberg at
-  q = 0.05 across all checks. Gates: at least 28 paired days, |r| ≥ 0.25, a concrete
+  p-value comes from shuffling the behaviour in 7-day blocks (fixed seed per check; 199
+  shuffles, extended to 4,999 unless 20 already beat the real data), which accounts for the
+  lag search, weekly rhythm and runs of similar days. Gates: at least 28 paired days, |r| ≥ 0.25, a concrete
   comparison (thirds, or none against some) whose medians differ by at least the outcome's
   minimum effect, and the same sign in both halves of the window. When two found behaviours
   share an outcome and overlap (partial rank correlation below the gate), the weaker is
   shown as going along with the stronger rather than on its own.
-- **Weight** is compared week by week: a behaviour's weekly mean against the next week's change
-  in weight, with at least 12 weeks.
+- **Weight** is compared week by week: the change from one week's median weight to the next,
+  against the behaviour's mean over the seven days between them (middle of one week to the
+  middle of the next). At least 10 weeks (13 weeks of data give 12 at most), |r| ≥ 0.5, and at
+  least 4 weeks in each half.
 - **Changes.** For each tracked measure: a turning point (one change point in weekday-adjusted
-  values over the last 90 days, at least 7 days each side, tested by block shuffling, reported
-  with when it started); a gradual trend over 90 days on weekly medians (Theil–Sen and
-  Mann–Kendall, at least 10 weeks); and 7- and 30-day shifts from the person's baseline.
-  Benjamini–Hochberg at q = 0.05 across all change tests; a change must be at least the
-  measure's minimum effect and half its usual spread.
+  values over the last 90 days, at least 7 days each side, tested by shuffling 5-day blocks
+  with 1,999 shuffles, extended to 9,999 when fewer than 5 beat the real data, reported with
+  when it started); a gradual trend over 90 days on weekly medians (Theil–Sen and
+  Mann–Kendall, at least 10 weeks); and 7- and 30-day shifts from the 56 and 60 days before
+  (Mann–Whitney). A change must be at least the measure's minimum effect and half its usual
+  spread.
+- **One correction.** Connections, weight links and changes (about 100 checks) share one
+  Benjamini–Hochberg correction at q = 0.05, so on data with no relationships the chance of
+  any insight stays near 5%. Separate corrections per family let 7 of 100 random seeds
+  through; one correction gives 4.
 - **Explaining a change.** Each behaviour is compared between the change window and the
   baseline: moved, or steady. A moved behaviour whose day-level link with the outcome agrees
-  in direction "tends to go with" the change; steady ones are listed as not having changed.
+  in direction "tends to go with" the change (a found connection, or r ≥ 0.2 with p < 0.05);
+  steady ones are listed as not having changed. Bedtime and wake time can explain a change
+  in sleep.
   The top one gets a count: "on nights asleep before 11, HRV was in your usual range on 7 of
   8".
 - **Insights** are findings with structured parts: kind, measures, window and baseline window,
@@ -665,9 +674,14 @@ the bar below, and the story's main point never appeared. Root causes:
   it matters, an optional research card, an optional experiment, and a fingerprint.
   `InsightBar` checks the five criteria in code; anything that fails isn't shown.
 - **Ranking and memory.** Score = 0.4 × surprise + 0.4 × size and confidence + 0.2 × whether
-  the person can act on it. What was shown is read back from saved reports (no new table); an
-  insight repeats only when its direction or confidence changed or its size moved by 25% or
-  more.
+  the person can act on it. What was shown is read back from saved reports from the last 105
+  days (no new table); an insight repeats only when its direction or confidence changed or its
+  size moved by 25% or more. Each report kind checks its own audience: the check-in against
+  every report, the weekly story against weekly and monthly summaries, the monthly summary
+  against monthly ones.
+- **Related findings.** A connection lists the same behaviour's other found connections (at
+  most two in the text, sharing the timing when it's the same). A change lists found
+  connections from the changed measure to others, as what to watch next.
 - **Weekly story.** Up to three threads, each with what changed, what tends to go with it,
   what didn't change, why it matters, something to try and what to watch next. Threads from
   the last weekly summary carry over as continuing, easing or resolved, with last week's
@@ -687,8 +701,10 @@ the bar below, and the story's main point never appeared. Root causes:
    gradual trend) is found with the right direction and delay; random data with no
    relationships produces no shown insight for the fixed seeds in CI, and the share of 100
    random seeds with any shown insight is at most 5%.
-2. **Before and after:** the diagnosis harness lives in the repo, and `docs/INSIGHTS_EVAL.md`
-   shows the insights before and after from the same data, each scored against the bar.
+2. **Before and after:** the diagnosis harness lives in the repo (`NarrativeEvals/InsightsEval.swift`;
+   `swift run -c release --package-path Packages/VivraCore vivra-insights-eval` writes the
+   doc), and `docs/INSIGHTS_EVAL.md` shows the insights before and after from the same data,
+   each scored against the bar.
 3. **Trace:** a test rebuilds every shown insight's numbers from its listed days.
 4. **App:** summaries, weekly story and the evidence view; Unwell and Travelling in Quick Log;
    the accessibility audit passes; CI green on Xcode 26 and Xcode 27; the guard script is

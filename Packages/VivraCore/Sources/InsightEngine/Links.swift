@@ -599,8 +599,9 @@ struct LinkTest {
 /// Weight is compared week by week (PLAN Phase 9): the change from one
 /// week's median weight to the next, against the behaviour's mean over the
 /// seven days between those two medians (middle of one week to middle of the
-/// next). Few points, so the bar is higher, and it's its own
-/// Benjamini–Hochberg family.
+/// next). Few points, so the bar is higher. In `InsightAnalysis` these checks
+/// share one Benjamini–Hochberg correction with every daily link and change;
+/// `LinkFinder.checks` corrects them on their own.
 enum WeightLinks {
     static let behaviours: [Metric] = [.dietaryEnergy, .carbohydrates, .protein, .alcohol, .trainingLoad, .steps]
     static let minimumWeeks = 10
