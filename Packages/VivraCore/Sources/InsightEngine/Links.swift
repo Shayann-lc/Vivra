@@ -404,7 +404,8 @@ public enum LinkFinder {
                 let bHolds = abs(partial.b) >= LinkRules.minimumR
                 guard !(aHolds && bHolds) else { continue }
                 let (weaker, stronger) =
-                    aHolds == bHolds ? (abs(a.r) >= abs(b.r) ? (second, first) : (first, second))
+                    aHolds == bHolds
+                    ? (abs(a.r) >= abs(b.r) ? (second, first) : (first, second))
                     : aHolds ? (second, first) : (first, second)
                 goesAlong[weaker] = checks[stronger].status.result!.behaviour
                 overlapping[stronger, default: []].append(checks[weaker].status.result!.behaviour)

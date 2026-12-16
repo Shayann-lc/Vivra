@@ -92,10 +92,12 @@ struct Synthetic {
 
     mutating func setBedtimeChange() {
         let bedtimes = values(.bedtime)
-        set(.bedtimeChange, bedtimes.indices.map { index in
-            guard index > 0, let today = bedtimes[index], let yesterday = bedtimes[index - 1] else { return nil }
-            return abs(today - yesterday)
-        })
+        set(
+            .bedtimeChange,
+            bedtimes.indices.map { index in
+                guard index > 0, let today = bedtimes[index], let yesterday = bedtimes[index - 1] else { return nil }
+                return abs(today - yesterday)
+            })
     }
 
     /// Adds `effect(index)` to an outcome's existing values.

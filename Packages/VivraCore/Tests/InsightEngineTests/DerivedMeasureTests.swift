@@ -10,7 +10,8 @@ import VivraModel
     typealias F = Fixtures
 
     private func interval(_ start: Date, hours: Double, stage: SleepStage = .core) -> SleepInterval {
-        SleepInterval(id: UUID(), stage: stage, start: start, end: start.addingTimeInterval(hours * 3600), source: F.watch)
+        SleepInterval(
+            id: UUID(), stage: stage, start: start, end: start.addingTimeInterval(hours * 3600), source: F.watch)
     }
 
     @Test func bedtimeAndWakeTimeComeFromTheMainSleep() {
