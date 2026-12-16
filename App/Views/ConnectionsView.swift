@@ -25,8 +25,8 @@ struct InsightsSectionPicker: View {
 }
 
 /// A segmented control, or at the largest text sizes (where segments don't
-/// grow) one button row per option with a checkmark, which wraps like any
-/// other row.
+/// grow) one button row per option, the chosen one with a checkmark. Each
+/// row is one piece of text, so it wraps like any other row.
 struct ChoiceControl<Value: Hashable>: View {
     struct Option: Identifiable {
         let value: Value
@@ -45,17 +45,17 @@ struct ChoiceControl<Value: Hashable>: View {
                 Button {
                     selection = option.value
                 } label: {
-                    HStack {
-                        // Grows downwards when the text gets bigger, so the
-                        // label wraps instead of clipping.
-                        Text(option.label)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer()
+                    // The audit flagged the label as text that may clip when
+                    // it sat in a stack with a spacer and the checkmark, as
+                    // it did icon-and-text labels (see `IconText`).
+                    Group {
                         if selection == option.value {
-                            Image(systemName: "checkmark")
-                                .accessibilityHidden(true)
+                            IconText(symbol: "checkmark", text: option.label, trailing: true)
+                        } else {
+                            Text(option.label)
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .accessibilityAddTraits(selection == option.value ? .isSelected : [])
             }
@@ -310,9 +310,11 @@ struct ConnectionComparison: View {
 struct IconText: View {
     let symbol: String
     let text: String
+    /// The icon after the words instead of before them.
+    var trailing = false
 
     var body: some View {
-        Text("\(Image(systemName: symbol)) \(text)")
+        (trailing ? Text("\(text) \(Image(systemName: symbol))") : Text("\(Image(systemName: symbol)) \(text)"))
             .accessibilityLabel(text)
     }
 }
