@@ -115,17 +115,7 @@ final class VivraUITests: XCTestCase {
         audit(app, screenshot: "07d Connection detail")
         app.swipeUp()
         audit(app, screenshot: "07e Connection detail, scrolled")
-        // Back to the top so the navigation bar shows again (iOS 27 can hide
-        // it once scrolled), then back; the edge swipe is the fallback.
-        app.swipeDown()
-        app.swipeDown()
-        let back = app.navigationBars.buttons.firstMatch
-        if back.waitForExistence(timeout: 5) {
-            back.tap()
-        } else {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
-                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
-        }
+        goBack(from: detail, in: app)
 
         let summaries = app.buttons["Summaries"]
         for _ in 0..<8 where !(summaries.exists && summaries.isHittable) { app.swipeDown() }
@@ -167,9 +157,28 @@ final class VivraUITests: XCTestCase {
         let evidence = app.navigationBars["Data Behind This"]
         tap(link, until: evidence, auditing: nil, screenshot: nil)
         audit(app, screenshot: "07g Data behind an insight")
-        let back = app.navigationBars.buttons.firstMatch
-        if back.waitForExistence(timeout: 5) { back.tap() }
-        XCTAssertTrue(evidence.waitForNonExistence(timeout: timeout), "Back from the data behind an insight")
+        goBack(from: evidence, in: app)
+    }
+
+    /// Leaves a pushed screen, whose navigation bar is `screen`. Scrolls back
+    /// to the top first so the bar shows again (iOS 27 can hide it once
+    /// scrolled), then taps back; the edge swipe is the fallback, tried until
+    /// the screen has gone.
+    private func goBack(from screen: XCUIElement, in app: XCUIApplication) {
+        app.swipeDown()
+        app.swipeDown()
+        for _ in 1...3 where screen.exists {
+            let back = app.navigationBars.buttons.firstMatch
+            if back.waitForExistence(timeout: 5) && back.isHittable {
+                back.tap()
+            } else {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+                    .press(
+                        forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+            }
+            if screen.waitForNonExistence(timeout: timeout) { return }
+        }
+        XCTAssertFalse(screen.exists, "Back from \(screen.description)")
     }
 
     private func completeOnboarding(_ app: XCUIApplication, audited: Bool) {

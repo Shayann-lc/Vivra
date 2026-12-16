@@ -190,8 +190,11 @@ private struct OutcomeHeader: View {
                 .font(.headline)
                 .foregroundStyle(.primary)
             if let usual {
+                // Wraps and grows at larger text sizes rather than clipping
+                // (the audit flagged it once on iOS 27).
                 Text(ConnectionLabels.usual(usual, outcome))
                     .font(.caption.monospacedDigit())
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .textCase(nil)
