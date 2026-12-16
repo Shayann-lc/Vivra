@@ -160,6 +160,8 @@ private struct LogRow: View {
         case .stress: String(localized: "Stress \(entry.scale ?? 0) of 5")
         case .meal: String(localized: "Meal")
         case .note: entry.note ?? String(localized: "Note")
+        case .unwell: String(localized: "Unwell")
+        case .travelling: String(localized: "Travelling")
         case .drink:
             if let drink = entry.drink, let amount = entry.amount {
                 drink.servingsText(Int((amount / drink.amountPerServing).rounded()))

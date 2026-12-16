@@ -35,6 +35,9 @@ public struct GoalChange: Codable, Sendable, Hashable {
 
 /// All the numbers, kept together so they're easy to review.
 public enum ProgressRules {
+    /// The kinds that count towards logging variety and "Full picture".
+    /// Unwell and Travelling count as check-ins but never earn variety.
+    public static let habitKinds: Set<LogEntry.Kind> = [.mood, .energy, .stress, .drink, .meal, .note]
     public static let defaultTarget = 1
     public static let targetRange = 1...3
     /// A pause is earned every this many goal days in a run...
@@ -131,7 +134,7 @@ public enum ProgressEngine {
             let day = calendar.day(log.timestamp)
             guard day <= today else { continue }
             saves[day, default: []].insert(log.timestamp)
-            kinds[day, default: []].insert(log.kind)
+            if ProgressRules.habitKinds.contains(log.kind) { kinds[day, default: []].insert(log.kind) }
         }
         let loggedDays = saves.keys.sorted()
 
@@ -260,7 +263,7 @@ public enum ProgressEngine {
             var seen: Set<LogEntry.Kind> = []
             for day in loggedDays {
                 seen.formUnion(kinds[day] ?? [])
-                if seen.count == LogEntry.Kind.allCases.count { return day }
+                if seen == ProgressRules.habitKinds { return day }
             }
             return nil
         case .firstWeeklySummary: return firstEvent(.createdWeeklySummary)

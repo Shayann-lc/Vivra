@@ -9,6 +9,10 @@ public struct LogEntry: Codable, Sendable, Hashable, Identifiable {
         case drink
         case meal
         case note
+        /// The person felt unwell that day. Left out of connection checks.
+        case unwell
+        /// The person was travelling that day. Left out of connection checks.
+        case travelling
     }
 
     public let id: UUID

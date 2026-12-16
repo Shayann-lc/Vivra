@@ -67,6 +67,14 @@ public struct DailyMetrics: Sendable, Equatable {
 
         for night in SleepNightBuilder.nights(from: dataset.sleepIntervals, calendar: calendar) {
             metrics.set(.sleepDuration, night.wakeDay, night.asleep)
+            let midnight = calendar.start(of: night.wakeDay)
+            metrics.set(.bedtime, night.wakeDay, night.mainSleep.start.timeIntervalSince(midnight))
+            metrics.set(.wakeTime, night.wakeDay, night.mainSleep.end.timeIntervalSince(midnight))
+        }
+        for (day, bedtime) in metrics.values[.bedtime] ?? [:] {
+            if let previous = metrics.values[.bedtime]?[calendar.adding(days: -1, to: day)] {
+                metrics.set(.bedtimeChange, day, abs(bedtime - previous))
+            }
         }
 
         // Averages.
@@ -102,11 +110,21 @@ public struct DailyMetrics: Sendable, Equatable {
             }
         }
 
-        // Workouts.
-        for workout in dataset.workouts where sourcePolicy.allows(workout) {
+        // Workouts. Training load is each workout's active energy; a workout
+        // without one uses the person's median energy per minute, and there's
+        // no training load when no workout recorded energy.
+        let allowed = dataset.workouts.filter { sourcePolicy.allows($0) }
+        let perMinute = Statistics.median(
+            allowed.compactMap { workout in
+                workout.activeEnergyKilocalories.flatMap { workout.duration > 0 ? $0 / (workout.duration / 60) : nil }
+            })
+        for workout in allowed {
             let day = calendar.day(workout.start)
             metrics.add(.workoutMinutes, day, workout.duration / 60)
             metrics.add(.workoutCount, day, 1)
+            if let load = workout.activeEnergyKilocalories ?? perMinute.map({ $0 * workout.duration / 60 }) {
+                metrics.add(.trainingLoad, day, load)
+            }
         }
 
         // Logs, and State of Mind not written by Vivra.
@@ -130,7 +148,7 @@ public struct DailyMetrics: Sendable, Equatable {
                 case .coffee, .tea: metrics.add(.caffeine, day, amount)
                 case .alcohol: metrics.add(.alcohol, day, amount)
                 }
-            case .meal, .note: break
+            case .meal, .note, .unwell, .travelling: break
             }
         }
         for (metric, days) in scales {

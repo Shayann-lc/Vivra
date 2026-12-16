@@ -34,7 +34,7 @@ public enum HealthWrite: Sendable, Equatable {
             case .coffee, .tea: return .quantity(.dietaryCaffeine, value: amount)
             case .alcohol: return .quantity(.numberOfAlcoholicBeverages, value: amount)
             }
-        case .energy, .stress, .meal, .note:
+        case .energy, .stress, .meal, .note, .unwell, .travelling:
             return nil
         }
     }

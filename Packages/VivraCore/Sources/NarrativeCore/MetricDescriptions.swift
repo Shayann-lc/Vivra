@@ -13,6 +13,16 @@ public enum MetricDescriptions {
         case .sleepDuration:
             "Time asleep for the night that ended that morning, from the device that recorded sleep stages, "
                 + "or otherwise the one that recorded the most sleep."
+        case .bedtime:
+            "When the night's longest stretch of sleep began, from the same device as sleep. Short breaks "
+                + "are joined, and naps don't count."
+        case .wakeTime:
+            "When the night's longest stretch of sleep ended, from the same device as sleep."
+        case .bedtimeChange:
+            "How far bedtime moved from the night before, earlier or later."
+        case .trainingLoad:
+            "Active energy recorded by your workouts that day. A workout without it uses your usual energy "
+                + "per minute of workout."
         case .restingHeartRate:
             "Your heart rate while you're still and relaxed. Apple Watch estimates it about once a day."
         case .heartRateVariability:

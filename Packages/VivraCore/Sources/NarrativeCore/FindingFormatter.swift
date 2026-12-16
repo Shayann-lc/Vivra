@@ -8,6 +8,7 @@ public enum FindingFormatter {
     public static func format(_ value: Double, _ unit: MetricUnit) -> String {
         switch unit {
         case .seconds: duration(value)
+        case .clockTime: clockTime(value)
         case .beatsPerMinute: "\(rounded(value)) bpm"
         case .milliseconds: "\(rounded(value)) ms"
         case .millilitersPerKilogramMinute: "\(decimal(value, places: 1, trim: false)) mL/kg/min"
@@ -46,6 +47,17 @@ public enum FindingFormatter {
         let hours = totalMinutes / 60
         let minutes = totalMinutes % 60
         return hours > 0 ? "\(hours)h \(minutes)m" : "\(minutes)m"
+    }
+
+    /// "11:30 pm", from seconds after midnight (negative for the evening
+    /// before). Rounded to the minute.
+    public static func clockTime(_ seconds: Double) -> String {
+        let minutesInDay = 24 * 60
+        let minutes = ((rounded(seconds / 60) % minutesInDay) + minutesInDay) % minutesInDay
+        let hour = minutes / 60
+        let hour12 = hour % 12 == 0 ? 12 : hour % 12
+        let minute = minutes % 60
+        return "\(hour12):\(minute < 10 ? "0" : "")\(minute) \(hour < 12 ? "am" : "pm")"
     }
 
     public static func rounded(_ value: Double) -> Int {

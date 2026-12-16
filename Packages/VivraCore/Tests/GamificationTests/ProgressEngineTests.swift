@@ -127,6 +127,15 @@ private func unlocked(_ snapshot: ProgressSnapshot, _ achievement: Achievement) 
         #expect(unlocked(snapshot, .everyKind) == today)
     }
 
+    @Test func unwellAndTravellingCountAsCheckInsButNotVariety() {
+        let time = utc.start(of: today).addingTimeInterval(8 * 3600)
+        let kinds: [LogEntry.Kind] = [.mood, .energy, .stress, .drink, .meal, .unwell, .travelling]
+        let snapshot = build(kinds.map { LogEntry(kind: $0, timestamp: time) })
+        // 10 + 5 × 4 = 30 for six habit kinds less the note, plus 5 for the goal.
+        #expect(snapshot.xpToday == 35)
+        #expect(unlocked(snapshot, .everyKind) == nil)
+    }
+
     @Test func levelsFollowTheTable() {
         #expect(ProgressRules.levelStart(1) == 0)
         #expect(ProgressRules.levelStart(2) == 50)

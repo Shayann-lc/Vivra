@@ -67,3 +67,13 @@ import VivraModel
         #expect(summary.draft.bullets.first?.text == "Over 7 days.")
     }
 }
+
+@Suite struct ClockTimeFormatTests {
+    @Test func clockTimesAreWrittenAsAmAndPm() {
+        #expect(FindingFormatter.clockTime(-30 * 60) == "11:30 pm")
+        #expect(FindingFormatter.clockTime(0) == "12:00 am")
+        #expect(FindingFormatter.clockTime(6.75 * 3600) == "6:45 am")
+        #expect(FindingFormatter.clockTime(12 * 3600 + 5 * 60) == "12:05 pm")
+        #expect(FindingFormatter.format(-2 * 3600, .clockTime) == "10:00 pm")
+    }
+}

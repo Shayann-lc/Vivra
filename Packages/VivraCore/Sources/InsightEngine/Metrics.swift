@@ -6,6 +6,13 @@ public enum Metric: String, Codable, Sendable, CaseIterable {
     // Sleep and heart
     /// Time asleep for the night ending that morning.
     case sleepDuration
+    /// When the night's main sleep began, relative to midnight of the wake
+    /// day (negative before midnight).
+    case bedtime
+    /// When the night's main sleep ended, relative to midnight of the wake day.
+    case wakeTime
+    /// How far bedtime moved from the night before, either way.
+    case bedtimeChange
     case restingHeartRate
     case heartRateVariability
     case walkingHeartRateAverage
@@ -14,6 +21,8 @@ public enum Metric: String, Codable, Sendable, CaseIterable {
     /// Workout minutes that day (or the total over a period, in weekly averages).
     case workoutMinutes
     case workoutCount
+    /// Active energy recorded by that day's workouts.
+    case trainingLoad
     // Activity
     case steps
     case activeEnergy
@@ -45,14 +54,15 @@ public enum Metric: String, Codable, Sendable, CaseIterable {
 
     public var unit: MetricUnit {
         switch self {
-        case .sleepDuration: .seconds
+        case .sleepDuration, .bedtimeChange: .seconds
+        case .bedtime, .wakeTime: .clockTime
         case .restingHeartRate, .walkingHeartRateAverage: .beatsPerMinute
         case .heartRateVariability: .milliseconds
         case .vo2Max: .millilitersPerKilogramMinute
         case .workoutMinutes, .exerciseMinutes, .mindfulMinutes: .minutes
         case .workoutCount: .count
         case .steps: .steps
-        case .activeEnergy, .dietaryEnergy: .kilocalories
+        case .activeEnergy, .dietaryEnergy, .trainingLoad: .kilocalories
         case .distance: .meters
         case .standHours: .hours
         case .mood, .energyLevel, .stressLevel: .scale
@@ -71,7 +81,7 @@ public enum Metric: String, Codable, Sendable, CaseIterable {
     /// days between the first and last record count as zero.
     var missingMeansZero: Bool {
         switch self {
-        case .alcohol, .caffeine, .mindfulMinutes, .workoutMinutes, .workoutCount: true
+        case .alcohol, .caffeine, .mindfulMinutes, .workoutMinutes, .workoutCount, .trainingLoad: true
         default: false
         }
     }
@@ -81,7 +91,7 @@ public enum Metric: String, Codable, Sendable, CaseIterable {
     var addsUpThroughTheDay: Bool {
         switch self {
         case .steps, .activeEnergy, .exerciseMinutes, .distance, .standHours, .mindfulMinutes, .dietaryEnergy,
-            .protein, .carbohydrates, .fat, .water, .caffeine, .alcohol, .workoutMinutes, .workoutCount:
+            .protein, .carbohydrates, .fat, .water, .caffeine, .alcohol, .workoutMinutes, .workoutCount, .trainingLoad:
             true
         default:
             false
@@ -89,9 +99,11 @@ public enum Metric: String, Codable, Sendable, CaseIterable {
     }
 
     /// Differences, trends and anomalies smaller than this aren't reported.
-    var minimumEffect: Double {
+    public var minimumEffect: Double {
         switch self {
-        case .sleepDuration: 15 * 60
+        case .sleepDuration, .bedtimeChange: 15 * 60
+        case .bedtime, .wakeTime: 20 * 60
+        case .trainingLoad: 100
         case .restingHeartRate, .walkingHeartRateAverage: 1
         case .heartRateVariability: 3
         case .vo2Max: 1
@@ -142,6 +154,8 @@ public enum Metric: String, Codable, Sendable, CaseIterable {
 
 public enum MetricUnit: String, Codable, Sendable {
     case seconds
+    /// Seconds from midnight of the day (negative for the evening before).
+    case clockTime
     case beatsPerMinute
     case milliseconds
     case millilitersPerKilogramMinute

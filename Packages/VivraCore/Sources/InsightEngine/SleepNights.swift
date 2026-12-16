@@ -11,6 +11,25 @@ public struct SleepNight: Codable, Sendable, Equatable {
     public let inBed: TimeInterval?
     /// Time per stage (overlaps within a stage merged).
     public let stages: [SleepStage: TimeInterval]
+    /// The longest stretch of sleep (asleep stages, with breaks under
+    /// `SleepNightBuilder.mainSleepGap` joined), so naps don't move bedtime.
+    public let mainSleep: DateInterval
+
+    public init(
+        wakeDay: Day,
+        source: SourceInfo,
+        asleep: TimeInterval,
+        inBed: TimeInterval?,
+        stages: [SleepStage: TimeInterval],
+        mainSleep: DateInterval
+    ) {
+        self.wakeDay = wakeDay
+        self.source = source
+        self.asleep = asleep
+        self.inBed = inBed
+        self.stages = stages
+        self.mainSleep = mainSleep
+    }
 }
 
 /// Assembles nights from raw sleep intervals.
@@ -19,6 +38,8 @@ public enum SleepNightBuilder {
     /// belongs to wake day D. That keeps a night that starts before midnight together
     /// and counts an afternoon nap towards the same day.
     static let dayBoundaryHour = 18
+    /// Breaks in sleep shorter than this belong to the same stretch.
+    static let mainSleepGap: TimeInterval = 60 * 60
 
     public static func nights(from intervals: [SleepInterval], calendar: DayCalendar) -> [SleepNight] {
         var byDay: [Day: [SleepInterval]] = [:]
@@ -54,7 +75,9 @@ public enum SleepNightBuilder {
             if lhs.asleep != rhs.asleep { return lhs.asleep > rhs.asleep }
             return lhs.source.bundleIdentifier < rhs.source.bundleIdentifier
         }
-        guard let best = ranked.first, best.asleep > 0 else { return nil }
+        guard let best = ranked.first, best.asleep > 0,
+            let mainSleep = mainSleep(best.intervals.filter { $0.stage.isAsleep })
+        else { return nil }
 
         var stages: [SleepStage: TimeInterval] = [:]
         for stage in SleepStage.allCases {
@@ -66,8 +89,30 @@ public enum SleepNightBuilder {
             source: best.source,
             asleep: best.asleep,
             inBed: stages[.inBed],
-            stages: stages
+            stages: stages,
+            mainSleep: mainSleep
         )
+    }
+
+    /// The longest stretch of the intervals, joining breaks shorter than
+    /// `mainSleepGap`. Ties go to the earlier stretch.
+    static func mainSleep(_ intervals: [SleepInterval]) -> DateInterval? {
+        let sorted = intervals.map { ($0.start, $0.end) }.sorted { $0.0 < $1.0 }
+        var stretches: [DateInterval] = []
+        var current: (start: Date, end: Date)?
+        for (start, end) in sorted {
+            if let open = current, start.timeIntervalSince(open.end) < mainSleepGap {
+                current = (open.start, max(open.end, end))
+            } else {
+                if let open = current { stretches.append(DateInterval(start: open.start, end: open.end)) }
+                current = (start, end)
+            }
+        }
+        if let open = current { stretches.append(DateInterval(start: open.start, end: open.end)) }
+        return stretches.reduce(nil) { longest, stretch in
+            guard let longest else { return stretch }
+            return stretch.duration > longest.duration ? stretch : longest
+        }
     }
 
     /// Total length of the union of intervals.

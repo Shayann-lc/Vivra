@@ -5,12 +5,16 @@ enum MetricWords {
     static func noun(_ metric: Metric) -> String {
         switch metric {
         case .sleepDuration: "sleep"
+        case .bedtime: "bedtime"
+        case .wakeTime: "wake time"
+        case .bedtimeChange: "bedtime change from the night before"
         case .restingHeartRate: "resting heart rate"
         case .heartRateVariability: "heart rate variability (SDNN)"
         case .walkingHeartRateAverage: "walking heart rate"
         case .vo2Max: "VO2 max estimate"
         case .workoutMinutes: "workout time"
         case .workoutCount: "workout count"
+        case .trainingLoad: "training load"
         case .steps: "step count"
         case .activeEnergy: "active energy"
         case .exerciseMinutes: "exercise time"
@@ -39,7 +43,7 @@ enum MetricWords {
     static func isDailyTotal(_ metric: Metric) -> Bool {
         switch metric {
         case .steps, .activeEnergy, .exerciseMinutes, .distance, .standHours, .mindfulMinutes, .dietaryEnergy,
-            .protein, .carbohydrates, .fat, .water, .caffeine, .alcohol, .workoutMinutes, .workoutCount:
+            .protein, .carbohydrates, .fat, .water, .caffeine, .alcohol, .workoutMinutes, .workoutCount, .trainingLoad:
             true
         default:
             false
@@ -56,6 +60,7 @@ enum MetricWords {
         case .distance: " walking and running"
         case .activeEnergy: " of active energy"
         case .dietaryEnergy: " of food energy"
+        case .trainingLoad: " of training load"
         default: " of \(noun(metric))"
         }
     }

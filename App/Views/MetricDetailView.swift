@@ -102,12 +102,13 @@ enum ChartUnits {
     }
 
     static func plotted(_ value: Double, _ metric: Metric) -> Double {
-        metric.unit == .seconds ? value / 3600 : value
+        metric.unit == .seconds || metric.unit == .clockTime ? value / 3600 : value
     }
 
     static func label(_ metric: Metric) -> String {
         switch metric.unit {
         case .seconds: "Hours"
+        case .clockTime: "Hours from midnight"
         case .beatsPerMinute: "bpm"
         case .milliseconds: "ms"
         case .steps: "Steps"
