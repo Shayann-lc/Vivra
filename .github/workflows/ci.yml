@@ -20,7 +20,10 @@ jobs:
   checks:
     name: Guards, format, core tests (Linux)
     runs-on: ubuntu-24.04
-    container: swift:6.2-noble
+    # The official swift:6.2-noble image, from AWS's mirror of Docker Hub's
+    # official images: Docker Hub refuses anonymous pulls from runner IP
+    # addresses when they're throttled.
+    container: public.ecr.aws/docker/library/swift:6.2-noble
     steps:
       - uses: actions/checkout@v5
 
