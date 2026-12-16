@@ -197,7 +197,7 @@ private let moodComparison = Finding(
 
     @Test func dailyKindHasItsOwnHeadlines() {
         #expect(TemplateRenderer.render([sleepComparison], kind: .daily).headline == "Today's check-in")
-        #expect(TemplateRenderer.render([], kind: .daily).headline == "Not enough data for a check-in yet")
+        #expect(TemplateRenderer.render([], kind: .daily).headline == "Nothing new cleared the bar today")
         #expect(PromptBuilder.prompt(kind: .daily, findings: [sleepComparison], corrections: []).contains("check-in"))
     }
 

@@ -52,8 +52,9 @@ public struct ExplainedChange: Codable, Sendable, Equatable {
 }
 
 public enum ChangeExplainer {
-    /// Behaviours that can explain a change, as well as appear steady.
-    public static let behaviours: [Metric] = LinkCatalog.behaviours
+    /// Behaviours that can explain a change, as well as appear steady. Wake
+    /// time is here only, for changes in sleep.
+    public static let behaviours: [Metric] = LinkCatalog.behaviours + [.wakeTime]
     static let minimumAfterDays = 5
     static let movedPValue = 0.05
     /// A day-level link that wasn't found on its own still supports a change
@@ -92,19 +93,17 @@ public enum ChangeExplainer {
                 .status.result
             {
                 association = (found.lag, found.r)
-            } else if let pair = LinkCatalog.allPairs.first(where: {
-                $0.behaviour == behaviour && $0.outcome == change.metric && !$0.lags.isEmpty
-            }), pair.outcome != .weight {
+            } else if let lags = supportLags(behaviour: behaviour, outcome: change.metric) {
                 if outcomeSeries == nil {
                     outcomeSeries = AdjustedSeries(
                         change.metric, days: window, metrics: metrics, excluded: excluded, calendar: calendar)
                 }
                 let behaviourSeries = AdjustedSeries(
                     behaviour, days: window, metrics: metrics, excluded: excluded, calendar: calendar)
-                let test = LinkTest(behaviour: behaviourSeries.ranks, outcome: outcomeSeries!.ranks, lags: pair.lags)
+                let test = LinkTest(behaviour: behaviourSeries.ranks, outcome: outcomeSeries!.ranks, lags: lags)
+                let id = "support.link.\(behaviour.rawValue).\(change.metric.rawValue)"
                 if let observed = test.observed(), abs(observed.r) >= supportingR,
-                    test.pValue(observed: abs(observed.r), seed: LinkFinder.seed(for: "support." + pair.id))
-                        < movedPValue
+                    test.pValue(observed: abs(observed.r), seed: LinkFinder.seed(for: id)) < movedPValue
                 {
                     association = (observed.lag, observed.r)
                 } else {
@@ -122,6 +121,17 @@ public enum ChangeExplainer {
             count($0, change: change, after: afterDays, metrics: metrics, excluded: excluded, calendar: calendar)
         }.first
         return ExplainedChange(change: change, alongside: alongside, steady: steady, conditional: conditional)
+    }
+
+    /// The lags a day-level link supporting a change may use: the catalogue's,
+    /// and for sleep also the same night's bedtime and wake time, which a
+    /// connection leaves out as too obvious but a change in sleep is about.
+    static func supportLags(behaviour: Metric, outcome: Metric) -> ClosedRange<Int>? {
+        if outcome == .sleepDuration && (behaviour == .bedtime || behaviour == .wakeTime) { return 0...0 }
+        guard outcome != .weight,
+            let pair = LinkCatalog.pairs.first(where: { $0.behaviour == behaviour && $0.outcome == outcome })
+        else { return nil }
+        return pair.lags
     }
 
     /// Within half the minimum effect, and within 15% of the baseline unless

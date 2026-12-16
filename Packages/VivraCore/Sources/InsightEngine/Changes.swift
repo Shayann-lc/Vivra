@@ -28,6 +28,9 @@ public enum ChangeRules {
     /// baseline, as well as the measure's minimum effect.
     public static let minimumSpread = 0.5
     static let permutations = 1_999
+    /// Days per shuffled block in the turning-point test: about n^(1/3) for 91
+    /// days, long enough to keep runs of similar days together.
+    static let blockDays = 5
     static let seed: UInt64 = 0xC4A9_6E5
 }
 
@@ -161,7 +164,7 @@ public enum ChangeFinder {
     // MARK: Turning point
 
     /// The one split of the 13 weeks (weekday-adjusted) with the largest
-    /// standardized difference in means, tested by shuffling whole weeks.
+    /// standardized difference in means, tested by shuffling 5-day blocks.
     static func turningPoint(_ metric: Metric, days: [Day], values: [Double?], calendar: DayCalendar)
         -> MeasureChange?
     {
@@ -172,15 +175,18 @@ public enum ChangeFinder {
             return nil
         }
         var generator = SplitMix64(seed: LinkFinder.seed(for: "change.\(metric.rawValue)") ^ ChangeRules.seed)
-        let blocks = days.count / LinkRules.blockDays
+        // The values are already weekday-adjusted, so blocks needn't be whole
+        // weeks. Days left over stay in place at the start, never the end.
+        let length = ChangeRules.blockDays
+        let offset = days.count % length
+        let blocks = days.count / length
         var order = Array(0..<blocks)
         var exceedances = 0
         for _ in 0..<ChangeRules.permutations {
             order.shuffle(using: &generator)
             let shuffled = (0..<days.count).map { t -> Double? in
-                let block = t / LinkRules.blockDays
-                return block < blocks
-                    ? adjusted[order[block] * LinkRules.blockDays + t % LinkRules.blockDays] : adjusted[t]
+                guard t >= offset else { return adjusted[t] }
+                return adjusted[offset + order[(t - offset) / length] * length + (t - offset) % length]
             }
             if let split = bestSplit(shuffled, latestStart: days.count - ChangeRules.minimumOnsetDaysAgo),
                 split.statistic >= observed.statistic - 1e-12

@@ -101,24 +101,53 @@ public enum SummaryComposer {
 /// Builds the user prompt for a narrator.
 public enum PromptBuilder {
     public static func prompt(kind: ReportKind, findings: [Finding], corrections: [NarrativeViolation]) -> String {
-        let task =
-            switch kind {
-            case .weekly: "Write a summary of the person's last 7 days from these findings."
-            case .daily: "Write a short check-in for the person's day from these findings."
-            case .monthly: "Write a summary of the person's last 30 days from these findings."
-            case .feelingOff:
-                "The person asked why they might feel off today. Restate these findings as things that stood out "
-                    + "or patterns seen before. Never say or suggest that any of them is the reason."
+        let insights = findings.contains {
+            switch $0.detail {
+            case .insight, .threadUpdate: true
+            default: false
             }
+        }
+        let task: String
+        if insights && kind != .feelingOff {
+            let period =
+                switch kind {
+                case .weekly: "the person's last 7 days, as a short story"
+                case .daily: "the person's day"
+                case .monthly: "the person's last 30 days"
+                case .feelingOff: "today"
+                }
+            task =
+                "Write about \(period) from these insights. For each insight, write one short paragraph of two or "
+                + "three sentences that connects its facts in plain words. For each update, write one sentence."
+        } else {
+            task =
+                switch kind {
+                case .weekly: "Write a summary of the person's last 7 days from these findings."
+                case .daily: "Write a short check-in for the person's day from these findings."
+                case .monthly: "Write a summary of the person's last 30 days from these findings."
+                case .feelingOff:
+                    "The person asked why they might feel off today. Restate these findings as things that stood "
+                        + "out or patterns seen before. Never say or suggest that any of them is the reason."
+                }
+        }
         var lines = [
             task,
-            "Write one sentence per finding, and set findingID to the id shown in brackets.",
+            insights
+                ? "Set findingID to the id shown in brackets. Use only the facts and numbers given for that id."
+                : "Write one sentence per finding, and set findingID to the id shown in brackets.",
             "Write a short headline without numbers.",
             "",
             "Findings:",
         ]
         for finding in findings {
-            lines.append("[\(finding.id)] \(TemplateRenderer.sentence(for: finding))")
+            switch finding.detail {
+            case .insight(let insight):
+                lines.append("[\(finding.id)] Insight: \(InsightText.paragraph(for: insight))")
+            case .threadUpdate(let update):
+                lines.append("[\(finding.id)] Update: \(InsightText.update(update))")
+            default:
+                lines.append("[\(finding.id)] \(TemplateRenderer.sentence(for: finding))")
+            }
         }
         if !corrections.isEmpty {
             lines.append("")

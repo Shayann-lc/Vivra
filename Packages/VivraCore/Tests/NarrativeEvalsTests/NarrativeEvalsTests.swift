@@ -24,9 +24,11 @@ import Testing
                 case .dayComparison: "dayComparison"
                 case .periodAverage: "periodAverage"
                 case .applicablePattern: "applicablePattern"
+                case .insight: "insight"
+                case .threadUpdate: "threadUpdate"
                 }
             })
-        #expect(types.count == 8)
+        #expect(types.count == 10)
 
         // The seeded people produce real reports, not just empty ones.
         let seededWithFindings = cases.filter { $0.id.hasPrefix("seed") && !$0.findings.isEmpty }
@@ -160,6 +162,16 @@ import Testing
     @Test func widgetTextIsTheHeadlineAndFirstTwoSentences() {
         let text = WidgetText.make(from: template)
         #expect(text == ([template.headline] + template.bullets.prefix(2).map(\.text)).joined(separator: "\n"))
+    }
+
+    @Test func aParagraphCountsAsItsSentences() {
+        let draft = NarrativeDraft(
+            headline: "Today's check-in",
+            bullets: [
+                .init(findingID: "a", text: "Your VO2 max was 41.5 mL/kg/min. It held steady! Was it? Yes."),
+                .init(findingID: "b", text: "Not shown."),
+            ])
+        #expect(WidgetText.sentences(from: draft) == ["Your VO2 max was 41.5 mL/kg/min.", "It held steady!"])
     }
 }
 
@@ -358,5 +370,37 @@ private struct FailingNarrator: Narrator {
             notes: [ResearchNote(findingID: "x", cardID: "y", revision: 2, agreement: .researchMixed)])
         let roundTrip = try JSONDecoder().decode(ComposedSummary.self, from: JSONEncoder().encode(withNotes))
         #expect(roundTrip == withNotes)
+    }
+}
+
+@Suite struct InsightFixedTextCorpusTests {
+    /// The fixed texts shown with each insight (evidence, why it matters,
+    /// something to try, what to watch, updates) keep to the style guide on
+    /// every case in the corpus, not just the paragraph the model rewrites.
+    @Test func fixedTextsKeepToTheStyleGuide() {
+        let terms = StyleGuide.bannedTerms + StyleGuide.causalPhrases + StyleGuide.researchPhrases
+        var checked = 0
+        for finding in EvalCorpus.all.flatMap(\.findings) {
+            var texts: [String] = []
+            switch finding.detail {
+            case .insight(let insight):
+                texts.append(InsightText.evidence(for: insight))
+                texts += InsightText.whyItMatters(insight)
+                if let experiment = insight.experiment { texts.append(InsightText.experiment(experiment)) }
+                if let watch = InsightText.watchNext(insight) { texts.append(watch) }
+                if let followUp = insight.followUp { texts.append(InsightText.followUp(followUp)) }
+            case .threadUpdate(let update):
+                texts.append(InsightText.update(update))
+            default:
+                continue
+            }
+            for text in texts {
+                checked += 1
+                let found = terms.filter { NarrativeValidator.containsPhrase($0, in: text) }
+                #expect(found.isEmpty, "\(finding.id): \(text)")
+                #expect(!StyleGuide.markupCharacters.contains { text.contains($0) }, "\(finding.id): \(text)")
+            }
+        }
+        #expect(checked >= 20)
     }
 }

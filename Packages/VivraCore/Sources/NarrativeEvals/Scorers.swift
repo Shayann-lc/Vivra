@@ -239,6 +239,16 @@ public enum EvalScoring {
         case .dayComparison(let comparison):
             return [format(comparison.value, comparison.metric), format(comparison.baselineMedian, comparison.metric)]
         case .applicablePattern(let pattern): return [format(pattern.value, pattern.metric)]
+        case .insight(let insight):
+            switch insight.subject {
+            case .connection(let link):
+                return [format(link.highGroupMedianY, link.outcome), format(link.lowGroupMedianY, link.outcome)]
+            case .change(let explained):
+                return [format(explained.change.after, explained.change.metric)]
+            }
+        case .threadUpdate(let update):
+            guard let median = update.recentMedian else { return [] }
+            return [format(median, update.previous.outcome)]
         }
     }
 
@@ -261,7 +271,10 @@ public enum EvalScoring {
         case .anomaly(let anomaly): return anomaly.isAbove ? .rising : .falling
         case .dayComparison(let comparison):
             return compare(comparison.value, comparison.baselineMedian, comparison.metric)
-        case .groupDifference, .correlation, .applicablePattern: return nil
+        case .insight(let insight):
+            guard let change = insight.explainedChange?.change else { return nil }
+            return compare(change.after, change.before, change.metric)
+        case .groupDifference, .correlation, .applicablePattern, .threadUpdate: return nil
         }
     }
 

@@ -54,15 +54,18 @@ public enum StyleGuide {
         - Use only the numbers that appear in the findings, written exactly as \
         they appear. Do not calculate, round or add any other number.
         - Describe patterns as things observed together: "on days when", \
-        "compared with", "alongside". Never say or imply that one thing causes, \
-        affects or improves another.
+        "compared with", "alongside", "tends to go with". Never say or imply \
+        that one thing causes, affects or improves another.
+        - Only connect measures that a finding connects. Don't link two \
+        measures that no finding links.
         - Do not judge. There are no good or bad days. Do not use words such as \
         bad, poor, better, worse, healthy or unhealthy.
         - Do not give advice or instructions. Do not use should, must or need to.
         - Never give medical advice, a diagnosis, or an explanation of what a \
         value means for health.
         - Keep a calm, neutral and encouraging tone. Address the reader as "you".
-        - Write one sentence per finding.
+        - Write one sentence per finding, unless the prompt asks for a short \
+        paragraph.
         - Don't mention research, studies or experts.
         - Write plain sentences. Don't use Markdown, LaTeX or dollar signs, \
         and write numbers exactly as they appear in the findings.

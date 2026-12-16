@@ -33,6 +33,9 @@ public enum NarrativeViolation: Sendable, Equatable, CustomStringConvertible {
     case researchClaim(String)
     /// Formatting marks (Markdown, LaTeX): the app shows plain text.
     case markup(String)
+    /// A sentence that names measures together that its insight doesn't link
+    /// (PLAN Phase 9).
+    case unlinkedMeasures([String], findingID: String)
 
     /// Written to be fed back to the model in a retry.
     public var description: String {
@@ -53,6 +56,9 @@ public enum NarrativeViolation: Sendable, Equatable, CustomStringConvertible {
             "\"\(phrase)\" mentions research. Describe only the person's own data."
         case .markup(let mark):
             "\"\(mark)\" is a formatting mark. Write plain sentences, without Markdown or LaTeX."
+        case .unlinkedMeasures(let names, let findingID):
+            "A sentence for \(findingID) mentions \(names.joined(separator: " and ")) alongside another measure, "
+                + "but that insight doesn't connect them. Only connect the measures the insight connects."
         }
     }
 }
@@ -72,6 +78,9 @@ public enum NarrativeValidator {
             uniquingKeysWith: { $0.union($1) }
         )
         let allAllowed = allowedByFinding.values.reduce(alwaysAllowedNumbers) { $0.union($1) }
+        let linkedMeasures = Dictionary(
+            findings.compactMap { finding in measures(finding).map { (finding.id, $0) } },
+            uniquingKeysWith: { first, _ in first })
 
         for number in NumberTokens.extract(from: draft.headline) where !allAllowed.contains(number) {
             violations.append(.unsupportedNumber(number, findingID: nil))
@@ -83,6 +92,12 @@ public enum NarrativeValidator {
             }
             for number in NumberTokens.extract(from: bullet.text) where !allowed.contains(number) {
                 violations.append(.unsupportedNumber(number, findingID: bullet.findingID))
+            }
+            if let measures = linkedMeasures[bullet.findingID] {
+                for sentence in MeasureLexicon.sentences(bullet.text) {
+                    let names = MeasureLexicon.unlinked(sentence, linked: measures.linked, steady: measures.steady)
+                    if !names.isEmpty { violations.append(.unlinkedMeasures(names, findingID: bullet.findingID)) }
+                }
             }
         }
 
@@ -131,9 +146,31 @@ public enum NarrativeValidator {
                 allow(correlation.highGroupMedianY - correlation.lowGroupMedianY, correlation.y)
             case .groupDifference(let difference):
                 allow(difference.difference, difference.outcome)
+            case .link(let link):
+                allow(link.difference, link.outcome)
             }
+        case .insight(let insight):
+            allow(insight.size, insight.outcome)
+        case .threadUpdate:
+            break
         }
         return allowed
+    }
+
+    /// The measures an insight or thread update links, and those it shows as
+    /// steady. Nil for other findings, which name one measure or are checked
+    /// by their numbers alone.
+    static func measures(_ finding: Finding) -> (linked: Set<Metric>, steady: Set<Metric>)? {
+        switch finding.detail {
+        case .insight(let insight): (insight.linkedMeasures, insight.steadyMeasures)
+        case .threadUpdate(let update):
+            (
+                update.previous.linkedMeasures.union(
+                    update.followUp.map { [$0.experiment.behaviour, $0.experiment.outcome] } ?? []),
+                update.previous.steadyMeasures
+            )
+        default: nil
+        }
     }
 
     /// Whole-word, case-insensitive match. Apostrophes count as word

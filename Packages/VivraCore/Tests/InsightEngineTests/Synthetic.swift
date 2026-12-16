@@ -56,8 +56,8 @@ struct Synthetic {
     func values(_ metric: Metric) -> [Double?] { days.map { metrics.value(metric, on: $0) } }
 
     /// Independent noise for every catalogue measure, with weekday patterns
-    /// and slow drift, but no links between measures.
-    mutating func noise() {
+    /// and (unless `drift` is false) slow drift, but no links between measures.
+    mutating func noise(drift hasDrift: Bool = true) {
         let means: [Metric: (mean: Double, sd: Double, weekend: Double)] = [
             .sleepDuration: (7.2 * 3600, 0.6 * 3600, 0.6 * 3600),
             .bedtime: (-1 * 3600, 0.4 * 3600, 0.7 * 3600),
@@ -75,7 +75,7 @@ struct Synthetic {
             .stressLevel: (2.6, 0.8, -0.5),
         ]
         for (metric, shape) in means.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
-            let drift = walk(step: shape.sd * 0.08)
+            let drift = hasDrift ? walk(step: shape.sd * 0.08) : days.map { _ in 0 }
             var series: [Double?] = []
             for (offset, day) in days.enumerated() {
                 var value = shape.mean + drift[offset] + normal() * shape.sd + (isWeekend(day) ? shape.weekend : 0)

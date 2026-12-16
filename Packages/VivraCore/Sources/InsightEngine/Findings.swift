@@ -270,6 +270,8 @@ public struct ApplicablePattern: Codable, Sendable, Equatable {
     public enum Basis: Codable, Sendable, Equatable {
         case correlation(Correlation)
         case groupDifference(GroupDifference)
+        /// A Phase 9 connection.
+        case link(LinkResult)
     }
 
     public let basis: Basis
@@ -290,6 +292,7 @@ public struct ApplicablePattern: Codable, Sendable, Equatable {
         switch basis {
         case .correlation(let correlation): correlation.confidence
         case .groupDifference(let difference): difference.confidence
+        case .link(let link): link.confidence
         }
     }
 }
@@ -303,15 +306,21 @@ public enum FindingDetail: Codable, Sendable, Equatable {
     case dayComparison(DayComparison)
     case periodAverage(PeriodAverage)
     case applicablePattern(ApplicablePattern)
+    /// An insight that passed the bar (PLAN Phase 9).
+    case insight(Insight)
+    /// A thread from an earlier summary, followed up.
+    case threadUpdate(ThreadUpdate)
 
-    /// Patterns and trends carry a confidence; descriptive findings don't.
+    /// Patterns, trends and insights carry a confidence; descriptive findings
+    /// and thread updates don't.
     public var confidence: Confidence? {
         switch self {
         case .groupDifference(let difference): difference.confidence
         case .correlation(let correlation): correlation.confidence
         case .trend(let trend): trend.confidence
         case .applicablePattern(let pattern): pattern.confidence
-        case .weeklyAverage, .anomaly, .dayComparison, .periodAverage: nil
+        case .insight(let insight): insight.confidence
+        case .weeklyAverage, .anomaly, .dayComparison, .periodAverage, .threadUpdate: nil
         }
     }
 

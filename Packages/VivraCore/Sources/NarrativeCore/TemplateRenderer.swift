@@ -13,11 +13,13 @@ public enum TemplateRenderer {
         }
     }
 
+    /// Summaries show only insights that pass the bar, so an empty one
+    /// means nothing new cleared it (or there isn't enough data yet).
     public static func emptyHeadline(for kind: ReportKind) -> String {
         switch kind {
-        case .weekly: "Not enough data for a summary yet"
-        case .daily: "Not enough data for a check-in yet"
-        case .monthly: "Not enough data for a monthly summary yet"
+        case .weekly: "Nothing new cleared the bar this week"
+        case .daily: "Nothing new cleared the bar today"
+        case .monthly: "Nothing new cleared the bar this month"
         case .feelingOff: "Nothing stood out in today's data"
         }
     }
@@ -40,6 +42,8 @@ public enum TemplateRenderer {
         case .dayComparison(let comparison): sentence(for: comparison)
         case .periodAverage(let average): sentence(for: average)
         case .applicablePattern(let pattern): sentence(for: pattern)
+        case .insight(let insight): InsightText.paragraph(for: insight)
+        case .threadUpdate(let update): InsightText.update(update)
         }
     }
 
@@ -93,6 +97,7 @@ public enum TemplateRenderer {
             switch pattern.basis {
             case .correlation(let correlation): sentence(for: correlation)
             case .groupDifference(let difference): sentence(for: difference)
+            case .link(let link): InsightText.comparison(link)
             }
         return "\(recent) In your recent history: \(earlier.lowercasedFirst)"
     }

@@ -33,7 +33,42 @@ public enum EvalCorpus {
     public static let all: [EvalCase] = cases()
 
     static func cases() -> [EvalCase] {
-        seededCases() + handMadeCases() + researchCases()
+        seededCases() + handMadeCases() + researchCases() + insightCases()
+    }
+
+    // MARK: Phase 9 insights
+
+    /// The same seeded people through the Phase 9 reports, plus a weekly story
+    /// made a week after an earlier one, so thread updates are covered.
+    static func insightCases() -> [EvalCase] {
+        var cases: [EvalCase] = []
+        for seed in UInt64(1)...10 {
+            let day = calendar.adding(days: Int(seed), to: today)
+            let now = calendar.start(of: day).addingTimeInterval(9 * 3600)
+            let data = Self.dataset(SampleData.generate(now: now, calendar: calendar, days: 120, seed: seed))
+            let clock = FixedClock(now)
+            let analysis = InsightAnalysis.build(data, clock: clock, calendar: calendar)
+            for kind in ReportKind.allCases {
+                let report: InsightReport =
+                    switch kind {
+                    case .daily: InsightReports.checkIn(analysis, history: .empty)
+                    case .weekly: InsightReports.weekly(analysis, history: .empty)
+                    case .monthly: InsightReports.monthly(analysis, history: .empty)
+                    case .feelingOff: InsightReports.feelingOff(analysis)
+                    }
+                cases.append(
+                    EvalCase(id: "insight-seed\(seed)-\(kind.rawValue)", kind: kind, findings: report.findings))
+            }
+            // A week later, with that weekly story as history.
+            let first = InsightReports.weekly(analysis, history: .empty)
+            let later = calendar.start(of: calendar.adding(days: 7, to: day)).addingTimeInterval(9 * 3600)
+            let laterData = Self.dataset(SampleData.generate(now: later, calendar: calendar, days: 127, seed: seed))
+            let laterAnalysis = InsightAnalysis.build(laterData, clock: FixedClock(later), calendar: calendar)
+            let history = InsightHistory(reports: [(.weekly, first.periodEnd, first.findings)])
+            let second = InsightReports.weekly(laterAnalysis, history: history)
+            cases.append(EvalCase(id: "insight-seed\(seed)-weekly-followup", kind: .weekly, findings: second.findings))
+        }
+        return cases
     }
 
     // MARK: From sample data, through the real report builders

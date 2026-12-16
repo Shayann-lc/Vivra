@@ -252,8 +252,22 @@ public enum FeelingOffBuilder {
             applicablePattern($0, metrics: metrics, today: today, calendar: calendar)
         }
 
+        let differences = differences(metrics: metrics, today: today, calendar: calendar, skipping: anomalous)
+        return InsightReport(
+            kind: .feelingOff,
+            periodStart: today,
+            periodEnd: today,
+            findings: anomalies + applicable + differences
+        )
+    }
+
+    /// Recent values at least the minimum effect away from their 28-day
+    /// median, as numbers.
+    static func differences(metrics: DailyMetrics, today: Day, calendar: DayCalendar, skipping skipped: Set<Metric>)
+        -> [Finding]
+    {
         var differences: [Finding] = []
-        for (metric, offsets) in comparisons where !anomalous.contains(metric) {
+        for (metric, offsets) in comparisons where !skipped.contains(metric) {
             for daysAgo in offsets {
                 let day = calendar.adding(days: -daysAgo, to: today)
                 guard let value = metrics.value(metric, on: day) else { continue }
@@ -282,12 +296,7 @@ public enum FeelingOffBuilder {
                 break
             }
         }
-        return InsightReport(
-            kind: .feelingOff,
-            periodStart: today,
-            periodEnd: today,
-            findings: anomalies + applicable + differences
-        )
+        return differences
     }
 
     /// The pattern, if its condition was met by the most recent relevant day:
