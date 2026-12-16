@@ -117,10 +117,15 @@ final class VivraUITests: XCTestCase {
         // Insights greys out its buttons and shows "Writing…" while a report
         // is being made; afterwards the button is "Create a New Weekly
         // Summary". Either means the tap took (a slow simulator can drop one).
+        // The audit's text size checks rebuild the list, so the button can
+        // be missing for a moment afterwards: wait for it, or scroll to it.
         let writing = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS 'Writing'")).firstMatch
-        for _ in 1...3 where create.exists && !writing.exists {
-            create.tap()
+        let createAgain = app.buttons["Create a New Weekly Summary"]
+        let weekly = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Weekly summary'")).firstMatch
+        for _ in 1...3 where !writing.exists && !createAgain.exists && !weekly.exists {
+            if !create.waitForExistence(timeout: 10) { reveal(create, in: app) }
+            if create.exists { create.tap() }
             _ = writing.waitForExistence(timeout: 5)
         }
         let finished = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: writing)
@@ -129,7 +134,6 @@ final class VivraUITests: XCTestCase {
         // The new summary takes the place of the text above the button, and
         // the list can be left scrolled past its title, which then isn't
         // created (lists only make the rows on screen).
-        let weekly = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Weekly summary'")).firstMatch
         for _ in 0..<8 where !weekly.exists { app.swipeDown() }
         XCTAssertTrue(weekly.exists, "Weekly summary")
     }
