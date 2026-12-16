@@ -1,6 +1,6 @@
 # Vivra — Architecture and Phased Plan
 
-Status: **approved** (all of §11, with bundle ID and team as placeholders until signing). Phases 0–8 are done in code, with CI green on Xcode 26 and 27. Phase 9 (insights that connect) is approved and in progress. The Phase 8 research notes are drafts until the owner signs them off. The device checks for Phases 1–8 (`docs/DEVICE_TEST.md`), the research-note sign-off (`docs/EVIDENCE.md`), the live eval run on the owner's Mac (`evals/README.md`) and the App Store decisions (`docs/APP_STORE.md`) are pending with the owner.
+Status: **approved** (all of §11, with bundle ID and team as placeholders until signing). Phases 0–9 are done in code, with CI green on Xcode 26 and 27. The Phase 8 research notes, and the Phase 9 wording for things to try (`docs/STYLE_GUIDE.md`), are drafts until the owner signs them off. The device checks for Phases 1–9 (`docs/DEVICE_TEST.md`), the research-note sign-off (`docs/EVIDENCE.md`), the live eval run on the owner's Mac (`evals/README.md`) and the App Store decisions (`docs/APP_STORE.md`) are pending with the owner.
 
 ## 1. Decisions already made
 
@@ -585,7 +585,7 @@ or in "Why do I feel off today?", where a research line could read as a reason.
 
 ### Phase 9 — Insights that connect
 
-Status: **approved** by the owner, with every recommended answer below.
+Status: **done in code**, CI green on Xcode 26 and 27 (approved by the owner, with every recommended answer below). The wording for things to try is a draft for the owner to review in `docs/STYLE_GUIDE.md`, and the device steps are with the owner.
 
 **Why.** The owner found the insights unhelpful: they don't say anything new, don't
 tell a story and don't connect one measure to another. The diagnosis ran the real

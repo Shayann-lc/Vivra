@@ -5,9 +5,11 @@ and the definition of done for each phase.
 
 ## Current phase
 
-Phase 9 (insights that connect, PLAN §7) is approved and in progress. Phases 0–8
-are done in code, with CI green on Xcode 26 and 27. The research cards are
-drafts until the owner signs them off in `docs/EVIDENCE.md`. The device checks
+Phases 0–9 are done in code, with CI green on Xcode 26 and 27. No phase is
+in progress: the next one needs the owner's approval and a definition of done.
+The research cards are drafts until the owner signs them off in
+`docs/EVIDENCE.md`, and the Phase 9 wording for things to try is a draft for
+the owner to review in `docs/STYLE_GUIDE.md`. The device checks
 in `docs/DEVICE_TEST.md`, the live eval run on a Mac (`evals/README.md`) and the
 decisions in `docs/APP_STORE.md` are with the owner.
 
