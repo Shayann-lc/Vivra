@@ -39,24 +39,7 @@ final class VivraUITests: XCTestCase {
                 audit(app, screenshot: "05b Today, scrolled")
             case "Insights":
                 connections(app)
-                let weekly = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Weekly summary'"))
-                    .firstMatch
-                // Today's automatic check-in sits above it, so on short
-                // screens the button starts below the fold.
-                let createWeekly = app.buttons["Create Weekly Summary"]
-                reveal(createWeekly, in: app)
-                tap(createWeekly, until: weekly, auditing: app, screenshot: nil)
-                // Insights greys out its buttons and shows "Writing…" while a
-                // report is being made, and the new summary fades in. Audit
-                // once that's over. (The summary can push the button itself
-                // off screen, so it's the progress label that's watched.)
-                let writing = app.descendants(matching: .any)
-                    .matching(NSPredicate(format: "label CONTAINS 'Writing'")).firstMatch
-                let finished = XCTNSPredicateExpectation(
-                    predicate: NSPredicate(format: "exists == false"), object: writing)
-                XCTAssertEqual(XCTWaiter.wait(for: [finished], timeout: timeout), .completed, "Weekly summary written")
-                _ = XCTWaiter.wait(
-                    for: [XCTestExpectation(description: "Let the summary finish appearing")], timeout: 2)
+                createWeeklySummary(app)
                 audit(app, screenshot: "07b Weekly summary")
                 insightEvidence(app)
                 researchSources(app)
@@ -122,7 +105,35 @@ final class VivraUITests: XCTestCase {
         tap(summaries, until: app.buttons["Why do I feel off today?"], auditing: app, screenshot: nil)
     }
 
-    /// Onboarding, audited and kept as screenshots unless `audited` is off.
+    /// Creates a weekly summary and waits until it's written, with its title
+    /// on screen.
+    private func createWeeklySummary(_ app: XCUIApplication) {
+        // Today's automatic check-in sits above it, so on short screens the
+        // button starts below the fold.
+        let create = app.buttons["Create Weekly Summary"]
+        reveal(create, in: app)
+        XCTAssertTrue(create.waitForExistence(timeout: timeout), create.description)
+        audit(app, screenshot: nil)
+        // Insights greys out its buttons and shows "Writing…" while a report
+        // is being made; afterwards the button is "Create a New Weekly
+        // Summary". Either means the tap took (a slow simulator can drop one).
+        let writing = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS 'Writing'")).firstMatch
+        for _ in 1...3 where create.exists && !writing.exists {
+            create.tap()
+            _ = writing.waitForExistence(timeout: 5)
+        }
+        let finished = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: writing)
+        XCTAssertEqual(XCTWaiter.wait(for: [finished], timeout: timeout), .completed, "Weekly summary written")
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "Let the summary finish appearing")], timeout: 2)
+        // The new summary takes the place of the text above the button, and
+        // the list can be left scrolled past its title, which then isn't
+        // created (lists only make the rows on screen).
+        let weekly = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Weekly summary'")).firstMatch
+        for _ in 0..<8 where !weekly.exists { app.swipeDown() }
+        XCTAssertTrue(weekly.exists, "Weekly summary")
+    }
+
     /// A research note under the weekly summary, and its Sources sheet
     /// (PLAN Phase 8).
     private func researchSources(_ app: XCUIApplication) {
@@ -185,6 +196,7 @@ final class VivraUITests: XCTestCase {
         XCTAssertFalse(screen.exists, "Back from \(screen.description)")
     }
 
+    /// Onboarding, audited and kept as screenshots unless `audited` is off.
     private func completeOnboarding(_ app: XCUIApplication, audited: Bool) {
         let auditing = audited ? app : nil
         tap(app.buttons["Continue"], until: app.buttons["I Understand"], auditing: auditing, screenshot: "01 Welcome")
