@@ -46,17 +46,21 @@ public enum ConnectionSide: String, Sendable, Equatable {
     case more
 }
 
-/// Every behaviour–outcome check Vivra makes, found or not, for the
-/// Connections screen. Built from the same checks, gates and correction as
-/// the patterns in reports, so a found row is exactly the reported pattern.
+/// Every daily connection Vivra checks, found or not, for the Connections
+/// screen (PLAN Phase 9). Built from the same checks and the same correction
+/// as summaries and Patterns, so a found row is exactly the connection they
+/// show. Weight, compared week by week, is left to summaries and Patterns.
 public struct ConnectionBoard: Sendable, Equatable {
     public struct Row: Sendable, Equatable, Identifiable {
-        /// The pattern's ID (`PatternCatalog.Pair.id` or the group's).
+        /// The check's ID (`LinkCatalog.Pair.id`).
         public let id: String
         public let behaviour: ConnectionBehaviour
         public let outcome: Metric
-        /// Days from the behaviour's day to the outcome's day.
+        /// Days from the behaviour's day to the outcome's day: the delay a
+        /// found row was found at, otherwise the first delay tried.
         public let lag: Int
+        /// Every delay the check tried.
+        public let lags: ClosedRange<Int>
         public let status: ConnectionStatus
         /// The behaviour's most recent complete value and the group it falls
         /// in. Found rows only; nil when it falls between the groups.
@@ -64,8 +68,16 @@ public struct ConnectionBoard: Sendable, Equatable {
         /// The difference between the two groups relative to the outcome's
         /// usual range. For ordering only; never shown.
         public let sortKey: Double
+        /// The days behind a found row.
+        public let days: ConnectionDays?
 
-        public var comparison: Comparison? { status.finding.flatMap(Comparison.init) }
+        public var comparison: Comparison? { link.map(Comparison.init) }
+
+        /// The found connection: the one summaries and Patterns show.
+        public var link: LinkResult? {
+            guard case .insight(let insight) = status.finding?.detail else { return nil }
+            return insight.link
+        }
     }
 
     public struct Latest: Sendable, Equatable {
@@ -83,26 +95,12 @@ public struct ConnectionBoard: Sendable, Equatable {
         public let moreDays: Int
         public let confidence: Confidence
 
-        init?(_ finding: Finding) {
-            switch finding.detail {
-            case .correlation(let correlation):
-                lessMedian = correlation.lowGroupMedianY
-                lessDays = correlation.lowGroupDays
-                moreMedian = correlation.highGroupMedianY
-                moreDays = correlation.highGroupDays
-                confidence = correlation.confidence
-            case .groupDifference(let difference):
-                // Shorter nights are the "less" side of sleep; workout days
-                // are the "more" side of workouts.
-                let withIsMore = difference.condition == .workoutDay
-                lessMedian = withIsMore ? difference.withoutConditionMedian : difference.withConditionMedian
-                lessDays = withIsMore ? difference.withoutConditionDays : difference.withConditionDays
-                moreMedian = withIsMore ? difference.withConditionMedian : difference.withoutConditionMedian
-                moreDays = withIsMore ? difference.withConditionDays : difference.withoutConditionDays
-                confidence = difference.confidence
-            default:
-                return nil
-            }
+        init(_ link: LinkResult) {
+            lessMedian = link.lowGroupMedianY
+            lessDays = link.lowDays.count
+            moreMedian = link.highGroupMedianY
+            moreDays = link.highDays.count
+            confidence = link.confidence
         }
     }
 
@@ -128,13 +126,25 @@ public struct ConnectionBoard: Sendable, Equatable {
     public static let outcomeOrder: [Metric] = [
         .sleepDuration, .restingHeartRate, .heartRateVariability, .mood, .energyLevel, .stressLevel,
     ]
-    /// The order of the "by habit" view.
+    /// The order of the "by habit" view: every behaviour Vivra checks.
     public static let behaviourOrder: [Metric] = [
-        .sleepDuration, .alcohol, .caffeine, .steps, .exerciseMinutes, .workoutMinutes, .mindfulMinutes, .stressLevel,
+        .sleepDuration, .bedtime, .bedtimeChange, .alcohol, .caffeine, .steps, .exerciseMinutes, .trainingLoad,
+        .mindfulMinutes, .dietaryEnergy, .protein, .carbohydrates,
     ]
     static let minimumUsualDays = 7
 
     public var found: [Row] { rows.filter { $0.status.finding != nil } }
+
+    /// The found row with the most confidence, then the biggest difference.
+    public var strongest: Row? {
+        found.min { lhs, rhs in
+            let l = lhs.comparison?.confidence ?? .low
+            let r = rhs.comparison?.confidence ?? .low
+            if l != r { return l > r }
+            if lhs.sortKey != rhs.sortKey { return lhs.sortKey > rhs.sortKey }
+            return lhs.id < rhs.id
+        }
+    }
 
     public func rows(outcome: Metric) -> [Row] { rows.filter { $0.outcome == outcome } }
 
@@ -149,19 +159,28 @@ public struct ConnectionBoard: Sendable, Equatable {
 
     public func row(id: String) -> Row? { rows.first { $0.id == id } }
 
+    /// The row showing `finding`, when it's a found connection.
+    public func row(for finding: Finding) -> Row? { rows.first { $0.status.finding == finding } }
+
     public static func build(
         _ dataset: HealthDataset,
         clock: any Clock,
         calendar: DayCalendar,
         sourcePolicy: SourcePolicy = .default
     ) -> ConnectionBoard {
-        let metrics = DailyMetrics.build(dataset, calendar: calendar, sourcePolicy: sourcePolicy)
-        let today = calendar.day(clock.now)
-        let window = PatternFinder.window(today: today, calendar: calendar)
+        build(InsightAnalysis.build(dataset, clock: clock, calendar: calendar, sourcePolicy: sourcePolicy))
+    }
+
+    public static func build(_ analysis: InsightAnalysis) -> ConnectionBoard {
+        let metrics = analysis.metrics
+        let calendar = analysis.calendar
+        let today = analysis.today
+        let window = LinkFinder.window(today: today, calendar: calendar)
 
         var usual: [Metric: Usual] = [:]
         for outcome in outcomeOrder {
-            let values = window.compactMap { metrics.value(outcome, on: $0) }.sorted()
+            let values = window.filter { !analysis.excluded.contains($0) }
+                .compactMap { metrics.value(outcome, on: $0) }.sorted()
             guard values.count >= minimumUsualDays else { continue }
             usual[outcome] = Usual(
                 median: Statistics.median(values)!,
@@ -173,24 +192,47 @@ public struct ConnectionBoard: Sendable, Equatable {
             )
         }
 
-        let rows = PatternFinder.checks(metrics: metrics, today: today, calendar: calendar).map { check in
-            Row(
-                id: check.id,
-                behaviour: check.behaviour,
-                outcome: check.outcome,
-                lag: check.lag,
-                status: check.status,
-                latest: check.status.finding.flatMap {
-                    latest(for: $0, metrics: metrics, today: today, calendar: calendar)
-                },
-                sortKey: sortKey(check.status, usual: usual[check.outcome])
+        // A found connection is shown as found when it clears the bar, as in
+        // Patterns; the weekly weight checks aren't rows here.
+        let daily = Set(LinkCatalog.pairs)
+        var shown: [String: Insight] = [:]
+        for insight in analysis.connections {
+            if let link = insight.link, shown[link.id] == nil { shown[link.id] = insight }
+        }
+        let rows = analysis.checks.filter { daily.contains($0.pair) }.map { check -> Row in
+            let status: ConnectionStatus
+            var link: LinkResult?
+            switch check.status {
+            case .found(let result):
+                if let insight = shown[result.id] {
+                    status = .found(Finding(id: insight.id, detail: .insight(insight)))
+                    link = result
+                } else {
+                    status = .noClearPattern(days: result.pairedDays)
+                }
+            case .noClearLink(let days): status = .noClearPattern(days: days)
+            case .notEnoughVariety(let days): status = .notEnoughVariety(days: days)
+            case .needsMoreDays(let have, let need): status = .needsMoreDays(have: have, need: need)
+            case .notRecorded(let metric): status = .notRecorded(metric)
+            }
+            return Row(
+                id: check.pair.id,
+                behaviour: .metric(check.pair.behaviour),
+                outcome: check.pair.outcome,
+                lag: link?.lag ?? check.pair.lags.lowerBound,
+                lags: check.pair.lags,
+                status: status,
+                latest: link.flatMap { latest(for: $0, metrics: metrics, today: today, calendar: calendar) },
+                sortKey: link.map { sortKey(Comparison($0), usual: usual[check.pair.outcome]) } ?? 0,
+                days: link.map {
+                    ConnectionDays($0, metrics: metrics, window: window, today: today, calendar: calendar)
+                }
             )
         }
-        return ConnectionBoard(rows: ordered(rows), usual: usual, windowDays: PatternRules.patternWindowDays)
+        return ConnectionBoard(rows: ordered(rows), usual: usual, windowDays: LinkRules.windowDays)
     }
 
-    static func sortKey(_ status: ConnectionStatus, usual: Usual?) -> Double {
-        guard let comparison = status.finding.flatMap(Comparison.init) else { return 0 }
+    static func sortKey(_ comparison: Comparison, usual: Usual?) -> Double {
         let difference = abs(comparison.moreMedian - comparison.lessMedian)
         guard let usual, usual.high > usual.low else { return difference }
         return difference / (usual.high - usual.low)
@@ -220,38 +262,22 @@ public struct ConnectionBoard: Sendable, Equatable {
     }
 
     /// The behaviour's most recent complete value, on the day whose outcome
-    /// is the latest: today minus the lag. A daily total that's still adding
-    /// up (steps today) isn't complete, so yesterday's is used instead.
-    static func latest(for finding: Finding, metrics: DailyMetrics, today: Day, calendar: DayCalendar) -> Latest? {
-        switch finding.detail {
-        case .correlation(let correlation):
-            let daysAgo = correlation.lag == 0 && correlation.x.addsUpThroughTheDay ? 1 : correlation.lag
-            guard let value = metrics.value(correlation.x, on: calendar.adding(days: -daysAgo, to: today)) else {
-                return nil
-            }
-            if value <= correlation.lowGroupMaxX { return Latest(daysAgo: daysAgo, value: value, side: .less) }
-            if value >= correlation.highGroupMinX { return Latest(daysAgo: daysAgo, value: value, side: .more) }
-            return nil
-        case .groupDifference(let difference):
-            switch difference.condition {
-            case .shorterSleep:
-                guard let sleep = metrics.value(.sleepDuration, on: today) else { return nil }
-                return Latest(
-                    daysAgo: 0, value: sleep, side: sleep < difference.conditionThreshold ? .less : .more)
-            case .workoutDay:
-                let minutes = metrics.value(.workoutMinutes, on: calendar.adding(days: -1, to: today)) ?? 0
-                if minutes >= difference.conditionThreshold { return Latest(daysAgo: 1, value: minutes, side: .more) }
-                if minutes == 0 { return Latest(daysAgo: 1, value: 0, side: .less) }
-                return nil
-            }
-        default:
+    /// is the latest: today minus the delay. A daily total that's still
+    /// adding up (steps today) isn't complete, so yesterday's is used instead.
+    static func latest(for link: LinkResult, metrics: DailyMetrics, today: Day, calendar: DayCalendar) -> Latest? {
+        let daysAgo = link.lag == 0 && link.behaviour.addsUpThroughTheDay ? 1 : link.lag
+        guard let value = metrics.value(link.behaviour, on: calendar.adding(days: -daysAgo, to: today)) else {
             return nil
         }
+        if value <= link.lowGroupMaxX { return Latest(daysAgo: daysAgo, value: value, side: .less) }
+        if value >= link.highGroupMinX { return Latest(daysAgo: daysAgo, value: value, side: .more) }
+        return nil
     }
 }
 
-/// The days behind one found connection: every paired day in the window with
-/// its group, and the last 28 days of both metrics lined up by lag.
+/// The days behind one found connection: every day in its two groups with
+/// the outcome `lag` days later, and the last 28 days of both measures lined
+/// up by the delay.
 public struct ConnectionDays: Sendable, Equatable {
     public enum Group: String, Sendable, Equatable {
         case less
@@ -288,96 +314,53 @@ public struct ConnectionDays: Sendable, Equatable {
 
     public func pairs(in group: Group) -> [Pair] { pairs.filter { $0.group == group } }
 
-    public static func build(
-        _ finding: Finding,
-        dataset: HealthDataset,
-        clock: any Clock,
-        calendar: DayCalendar,
-        sourcePolicy: SourcePolicy = .default
-    ) -> ConnectionDays? {
-        let metrics = DailyMetrics.build(dataset, calendar: calendar, sourcePolicy: sourcePolicy)
-        let today = calendar.day(clock.now)
-        let window = PatternFinder.window(today: today, calendar: calendar)
-
-        let pairs: [Pair]
-        switch finding.detail {
-        case .correlation(let correlation):
-            let pair = PatternCatalog.Pair(x: correlation.x, y: correlation.y, lag: correlation.lag)
-            pairs = PatternFinder.correlationDays(
-                pair, metrics: metrics, window: window, today: today, calendar: calendar
-            )
-            .map { entry in
-                let group: Group =
-                    entry.x <= correlation.lowGroupMaxX
-                    ? .less : entry.x >= correlation.highGroupMinX ? .more : .between
-                return Pair(
-                    behaviourDay: entry.day, outcomeDay: calendar.adding(days: correlation.lag, to: entry.day),
-                    behaviour: entry.x, outcome: entry.y, group: group)
+    /// The link's own groups, so the days add up to its numbers exactly.
+    init(_ link: LinkResult, metrics: DailyMetrics, window: [Day], today: Day, calendar: DayCalendar) {
+        var pairs: [Pair] = []
+        for (days, group) in [(link.lowDays, Group.less), (link.highDays, .more)] {
+            for day in days {
+                let outcomeDay = calendar.adding(days: link.lag, to: day)
+                guard let x = metrics.value(link.behaviour, on: day),
+                    let y = metrics.value(link.outcome, on: outcomeDay)
+                else { continue }
+                pairs.append(Pair(behaviourDay: day, outcomeDay: outcomeDay, behaviour: x, outcome: y, group: group))
             }
-        case .groupDifference(let difference):
-            switch difference.condition {
-            case .shorterSleep:
-                pairs = PatternFinder.shorterSleepDays(metrics: metrics, window: window).map { entry in
-                    Pair(
-                        behaviourDay: entry.day, outcomeDay: entry.day, behaviour: entry.sleep, outcome: entry.outcome,
-                        group: entry.sleep < difference.conditionThreshold ? .less : .more)
-                }
-            case .workoutDay:
-                pairs = PatternFinder.workoutDays(metrics: metrics, window: window, today: today, calendar: calendar)
-                    .map { entry in
-                        let group: Group =
-                            entry.minutes >= difference.conditionThreshold
-                            ? .more : entry.minutes == 0 ? .less : .between
-                        return Pair(
-                            behaviourDay: entry.day, outcomeDay: calendar.adding(days: 1, to: entry.day),
-                            behaviour: entry.minutes, outcome: entry.sleep, group: group)
-                    }
-            }
-        default:
-            return nil
         }
-
-        let byDay = Dictionary(uniqueKeysWithValues: pairs.map { ($0.behaviourDay, $0) })
-        let behaviour = ConnectionBehaviour.from(finding)
-        let lag = Self.lag(finding)
-        let timeline = window.suffix(timelineDays).map { day in
+        self.pairs = pairs.sorted { $0.behaviourDay < $1.behaviourDay }
+        let byDay = Dictionary(uniqueKeysWithValues: self.pairs.map { ($0.behaviourDay, $0) })
+        timeline = window.suffix(Self.timelineDays).map { day in
             if let pair = byDay[day] {
                 return TimelineDay(day: day, behaviour: pair.behaviour, outcome: pair.outcome, group: pair.group)
             }
-            let outcomeDay = calendar.adding(days: lag, to: day)
+            let outcomeDay = calendar.adding(days: link.lag, to: day)
             return TimelineDay(
                 day: day,
-                behaviour: behaviour.flatMap { metrics.value($0.metric, on: day) },
-                outcome: outcomeDay < today ? Self.outcome(finding).flatMap { metrics.value($0, on: outcomeDay) } : nil,
+                behaviour: metrics.value(link.behaviour, on: day),
+                outcome: outcomeDay < today ? metrics.value(link.outcome, on: outcomeDay) : nil,
                 group: nil
             )
-        }
-        return ConnectionDays(pairs: pairs, timeline: timeline)
-    }
-
-    private static func lag(_ finding: Finding) -> Int {
-        switch finding.detail {
-        case .correlation(let correlation): correlation.lag
-        case .groupDifference(let difference): difference.condition == .workoutDay ? 1 : 0
-        default: 0
-        }
-    }
-
-    private static func outcome(_ finding: Finding) -> Metric? {
-        switch finding.detail {
-        case .correlation(let correlation): correlation.y
-        case .groupDifference(let difference): difference.outcome
-        default: nil
         }
     }
 }
 
-extension ConnectionBehaviour {
-    static func from(_ finding: Finding) -> ConnectionBehaviour? {
-        switch finding.detail {
-        case .correlation(let correlation): .metric(correlation.x)
-        case .groupDifference(let difference): .condition(difference.condition)
-        default: nil
+extension ConnectionBoard.Row {
+    /// False when the habit or the outcome has no data in the window.
+    public var isRecorded: Bool {
+        if case .notRecorded = status { return false }
+        return true
+    }
+}
+
+extension ConnectionBoard {
+    /// The habits and outcomes with no data among `rows`, each once:
+    /// outcomes first, then habits, in screen order. The list shows them as
+    /// one line instead of a row each.
+    public static func notRecorded(_ rows: [Row]) -> [Metric] {
+        var missing: Set<Metric> = []
+        for row in rows {
+            if case .notRecorded(let metric) = row.status { missing.insert(metric) }
         }
+        let order = outcomeOrder + behaviourOrder.filter { !outcomeOrder.contains($0) }
+        return order.filter(missing.contains)
     }
 }

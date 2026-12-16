@@ -120,6 +120,7 @@ enum ChartUnits {
         case .milliliters: "mL"
         case .milligrams: "mg"
         case .kilograms: "kg"
+        case .grams: "g"
         case .degreesCelsius: "°C"
         case .breathsPerMinute: "Breaths/min"
         case .drinks: "Drinks"

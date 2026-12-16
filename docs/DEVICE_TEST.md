@@ -278,14 +278,14 @@ Use a phone with at least a few weeks of Health data and some Quick Log entries.
 
 ## A. Connections
 
-1. Open Insights. ✅ It opens on **Connections**, with a summary line ("Last 90
-   days: …") and sections for sleep, resting heart rate, HRV, mood, energy and
-   stress.
+1. Open Insights. ✅ It opens on **Connections**, with a summary line ("Last 13
+   weeks: …") and sections for sleep, resting heart rate, HRV, mood, energy and
+   stress. (Since Phase 9 the rows are the Phase 9 checks; see Phase 9, step E.)
 2. ✅ Each found row shows two dots on one line over a shaded band, both values,
    both day counts and a confidence word. Rows with nothing to show say why, with
    no values.
-3. Switch to **By Habit**. ✅ Sections are habits (sleep, alcohol, caffeine…), each
-   listing the outcomes checked against it.
+3. Switch to **By Habit**. ✅ Sections are habits (sleep, bedtime, alcohol,
+   caffeine…), each listing the outcomes checked against it.
 4. Tap a found row. ✅ The detail shows both groups' medians, each day as a dot,
    the last 28 days of both metrics, the sentence in words, and how it was worked
    out. The two links open each metric's 28 days.
@@ -296,13 +296,13 @@ Use a phone with at least a few weeks of Health data and some Quick Log entries.
 
 1. ✅ Each *At a glance* row has a thin bar with your usual range shaded and a dot
    for the current value.
-2. When *Worth noticing* is a pattern: ✅ it shows the two-dot comparison, and
+2. When *Worth noticing* is a connection: ✅ it shows the two-dot comparison, and
    tapping it opens that connection's detail.
 
 ## C. Accessibility
 
 1. With VoiceOver on, swipe through Connections. ✅ Each row is read as one
-   sentence, for example "Sleep and heart rate variability (SDNN) the day after:
+   sentence, for example "Sleep and heart rate variability (SDNN) that day:
    with 6h 49m or less, a median of 44 ms over 30 days; …". Glance rows end with
    "within", "above" or "below your usual range".
 2. Set the largest accessibility text size. ✅ Connections and the detail are
@@ -416,7 +416,28 @@ every summary should say nothing cleared the bar.
 2. Set the largest accessibility text size. ✅ Summaries, Patterns and Data Behind
    This are readable with no clipped text.
 
-## E. Performance
+## E. Connections on the Phase 9 checks
+
+1. Insights › Connections. ✅ The summary line counts 71 checks ("Last 13 weeks: 2
+   found, …" on sample data). Each found row also appears in Summaries › Patterns,
+   with the same numbers.
+2. ✅ A found row names its delay ("that day", "the next day", "3 days later");
+   other rows say "within a week" or "up to a week later" and show no values.
+3. ✅ A habit or outcome with no data appears once at the end of its section ("Not
+   recorded in the last 13 weeks: protein and carbohydrates"), not as a row each.
+4. Switch to **By Habit**. ✅ Sections are sleep, bedtime, bedtime change, alcohol,
+   caffeine, steps, exercise minutes, training load, mindful minutes, food energy,
+   protein and carbohydrates. There's no Workouts or Stress section (workouts count
+   through training load and exercise minutes; stress is an outcome). Weight isn't
+   listed; "How Connections works" says it's compared week by week in Summaries and
+   Patterns.
+5. Tap a found row. ✅ The day counts and medians on the row match the days listed in
+   the detail (count them for one row), and "How this was worked out" reads the same
+   as that connection's Data Behind This in Patterns.
+6. On Today, when there's no unusual reading: ✅ *Worth noticing* shows one of the
+   found rows from Connections, and tapping it opens that row's detail.
+
+## F. Performance
 
 1. With 13 weeks or more of data, create a weekly summary. ✅ It appears within a few
    seconds (the analysis takes about 0.15 s on Linux in release; allow more on an

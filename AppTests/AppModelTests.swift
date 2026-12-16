@@ -219,8 +219,9 @@ import Testing
         #expect(harness.model.latestReport(.weekly)?.summary.draft.bullets.isEmpty == false)
     }
 
-    /// Connections keeps its 17 checks (PLAN Phase 7); Patterns lists the
-    /// connections and changes that cleared the Phase 9 bar.
+    /// Connections shows the 71 daily Phase 9 checks (12 habits by 6 outcomes,
+    /// less sleep with itself); Patterns lists the connections and changes
+    /// that cleared the Phase 9 bar.
     @Test func connectionsAndPatternsFillFromSampleData() async throws {
         let harness = Self.makeHarness(sampleData: true)
         defer { harness.cleanUp() }
@@ -228,10 +229,11 @@ import Testing
         await harness.model.completeOnboarding()
 
         let board = try #require(harness.model.connections)
-        #expect(board.rows.count == 17)
+        #expect(board.rows.count == 71)
         #expect(!board.found.isEmpty)
-        let finding = try #require(board.found.first?.status.finding)
-        #expect(harness.model.connectionDays(finding)?.pairs.isEmpty == false)
+        #expect(board.found.first?.days?.pairs.isEmpty == false)
+        let finding = try #require(board.strongest?.status.finding)
+        #expect(board.row(for: finding) != nil)
 
         let patterns = harness.model.patterns.map(\.id)
         #expect(!patterns.isEmpty)

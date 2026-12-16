@@ -16,7 +16,8 @@ import VivraModel
         let glance = TodayGlance.build(
             Fixtures.dataset(sleep: sleep, samples: samples),
             clock: Fixtures.clock,
-            calendar: Fixtures.utc
+            calendar: Fixtures.utc,
+            connections: nil
         )
 
         let sleepRow = try #require(glance.rows.first { $0.metric == .sleepDuration })
@@ -36,7 +37,7 @@ import VivraModel
     @Test func noUsualWithoutAWeekOfHistory() throws {
         let samples = (0...3).map { Fixtures.quantity(.heartRateVariabilitySDNN, day: Fixtures.daysAgo($0), value: 40) }
         let glance = TodayGlance.build(
-            Fixtures.dataset(samples: samples), clock: Fixtures.clock, calendar: Fixtures.utc)
+            Fixtures.dataset(samples: samples), clock: Fixtures.clock, calendar: Fixtures.utc, connections: nil)
         let row = try #require(glance.rows.first)
         #expect(row.usual == nil)
         #expect(row.baselineDays == 3)
@@ -48,8 +49,30 @@ import VivraModel
         }
         samples.append(Fixtures.quantity(.restingHeartRate, day: Fixtures.today, value: 75))
         let glance = TodayGlance.build(
-            Fixtures.dataset(samples: samples), clock: Fixtures.clock, calendar: Fixtures.utc)
+            Fixtures.dataset(samples: samples), clock: Fixtures.clock, calendar: Fixtures.utc,
+            connections: Self.storyBoard)
         #expect(glance.worthNoticing?.id == "anomaly.restingHeartRate")
+    }
+
+    /// Without an anomaly, the card shows the Connections screen's strongest
+    /// found row: a connection that cleared the Phase 9 bar.
+    @Test func worthNoticingFallsBackToTheStrongestConnection() throws {
+        let board = Self.storyBoard
+        let strongest = try #require(board.strongest?.status.finding)
+        let glance = TodayGlance.build(
+            Fixtures.dataset(), clock: Fixtures.clock, calendar: Fixtures.utc, connections: board)
+        #expect(glance.worthNoticing == strongest)
+        #expect(board.row(for: strongest) != nil)
+
+        let without = TodayGlance.build(
+            Fixtures.dataset(), clock: Fixtures.clock, calendar: Fixtures.utc, connections: nil)
+        #expect(without.worthNoticing == nil)
+    }
+
+    private static var storyBoard: ConnectionBoard {
+        ConnectionBoard.build(
+            InsightAnalysis.build(
+                metrics: InsightTests.story().metrics, logs: [], today: Fixtures.today, calendar: Fixtures.utc))
     }
 
     @Test func historyHasAUsualBandFromCompleteDays() {

@@ -283,7 +283,10 @@ public enum InsightList {
         calendar: DayCalendar,
         sourcePolicy: SourcePolicy = .default
     ) -> [Finding] {
-        let analysis = InsightAnalysis.build(dataset, clock: clock, calendar: calendar, sourcePolicy: sourcePolicy)
+        build(InsightAnalysis.build(dataset, clock: clock, calendar: calendar, sourcePolicy: sourcePolicy))
+    }
+
+    public static func build(_ analysis: InsightAnalysis) -> [Finding] {
         let changes = analysis.insights.filter { $0.kind == .change }
         return InsightReports.oneExperimentEach((changes + analysis.connections).sorted(by: InsightRanking.byScore)).map
         {

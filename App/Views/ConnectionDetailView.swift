@@ -32,7 +32,7 @@ struct ConnectionDetailView: View {
                     }
                 }
 
-                if let days = model.connectionDays(finding) {
+                if let days = row.days {
                     EachDaySection(row: row, days: days, groups: groups, usual: board.usual[row.outcome])
                     TimelineSection(row: row, days: days)
                 }

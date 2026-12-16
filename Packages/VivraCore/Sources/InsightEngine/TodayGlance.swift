@@ -21,7 +21,8 @@ public struct TodayGlance: Sendable, Equatable {
     }
 
     public let rows: [Row]
-    /// The most notable unusual value, otherwise the highest-confidence pattern.
+    /// The most notable unusual value, otherwise the strongest connection
+    /// on the Connections screen.
     public let worthNoticing: Finding?
 
     static let baselineDays = 28
@@ -40,7 +41,8 @@ public struct TodayGlance: Sendable, Equatable {
         _ dataset: HealthDataset,
         clock: any Clock,
         calendar: DayCalendar,
-        sourcePolicy: SourcePolicy = .default
+        sourcePolicy: SourcePolicy = .default,
+        connections: ConnectionBoard?
     ) -> TodayGlance {
         let metrics = DailyMetrics.build(dataset, calendar: calendar, sourcePolicy: sourcePolicy)
         let today = calendar.day(clock.now)
@@ -72,7 +74,7 @@ public struct TodayGlance: Sendable, Equatable {
         }
         let worth =
             AnomalyFinder.findings(metrics: metrics, today: today, calendar: calendar).first
-            ?? PatternFinder.findings(metrics: metrics, today: today, calendar: calendar).first
+            ?? connections?.strongest?.status.finding
         return TodayGlance(rows: rows, worthNoticing: worth)
     }
 }

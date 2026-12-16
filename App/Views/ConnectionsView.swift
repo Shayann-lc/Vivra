@@ -67,8 +67,8 @@ struct ChoiceControl<Value: Hashable>: View {
     }
 }
 
-/// Habits next to outcomes, in real units (PLAN Phase 7). Every row is a
-/// template; no model is involved.
+/// Habits next to outcomes, in real units (PLAN Phases 7 and 9). Every row is
+/// a template; no model is involved.
 struct ConnectionsView: View {
     @Bindable var model: AppModel
     @State private var pivot = Pivot.byOutcome
@@ -146,7 +146,7 @@ struct ConnectionsView: View {
             let rows = board.rows(outcome: outcome)
             if !rows.isEmpty {
                 Section {
-                    ForEach(rows) { row in
+                    ForEach(rows.filter(\.isRecorded)) { row in
                         ConnectionRowView(
                             row: row,
                             title: "\(ConnectionLabels.behaviourName(row.behaviour)) · \(ConnectionLabels.timing(row))",
@@ -154,6 +154,7 @@ struct ConnectionsView: View {
                             domain: ConnectionAxis.domain(outcome, board: board)
                         )
                     }
+                    NotRecordedLine(rows: rows)
                 } header: {
                     OutcomeHeader(outcome: outcome, usual: board.usual[outcome])
                 }
@@ -166,7 +167,7 @@ struct ConnectionsView: View {
             let rows = board.rows(behaviour: habit)
             if !rows.isEmpty {
                 Section(ConnectionLabels.habitName(habit)) {
-                    ForEach(rows) { row in
+                    ForEach(rows.filter(\.isRecorded)) { row in
                         ConnectionRowView(
                             row: row,
                             title: "\(ConnectionLabels.outcomeName(row.outcome)) · \(ConnectionLabels.timing(row))",
@@ -174,6 +175,7 @@ struct ConnectionsView: View {
                             domain: ConnectionAxis.domain(row.outcome, board: board)
                         )
                     }
+                    NotRecordedLine(rows: rows)
                 }
             }
         }
@@ -198,6 +200,21 @@ private struct OutcomeHeader: View {
             }
         }
         .textCase(nil)
+    }
+}
+
+/// One line for every row whose habit or outcome has no data, in place of a
+/// row each.
+private struct NotRecordedLine: View {
+    let rows: [ConnectionBoard.Row]
+
+    var body: some View {
+        let missing = ConnectionBoard.notRecorded(rows)
+        if !missing.isEmpty {
+            Text(ConnectionLabels.notRecorded(missing))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -263,6 +280,11 @@ struct ConnectionComparison: View {
             }
             if let evidence = ConnectionLabels.evidence(row) {
                 Text(evidence)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let overlap = ConnectionLabels.overlap(row) {
+                Text(overlap)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

@@ -253,7 +253,7 @@ private struct WorthNoticingCard: View {
     let open: () -> Void
 
     var body: some View {
-        if let board, let row = board.row(id: finding.id), row.status.finding == finding {
+        if let board, let row = board.row(for: finding) {
             NavigationLink(value: ConnectionRoute(id: row.id)) {
                 Card(title: "Worth noticing", symbol: "eye") {
                     ConnectionComparison(

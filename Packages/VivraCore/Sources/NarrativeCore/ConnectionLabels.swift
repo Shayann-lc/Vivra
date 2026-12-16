@@ -4,6 +4,9 @@ import InsightEngine
 /// Every word on the Connections screens. Templates only, checked against
 /// `StyleGuide` in tests; every number goes through `FindingFormatter`.
 public enum ConnectionLabels {
+    /// The window, in whole weeks: "the last 13 weeks".
+    static var weeks: Int { LinkRules.windowDays / 7 }
+
     // MARK: Names
 
     /// A section of the "by outcome" view.
@@ -23,49 +26,43 @@ public enum ConnectionLabels {
     public static func habitName(_ metric: Metric) -> String {
         switch metric {
         case .sleepDuration: "Sleep"
-        case .workoutMinutes: "Workouts"
+        case .bedtimeChange: "Bedtime change"
         case .steps: "Steps"
         case .exerciseMinutes: "Exercise minutes"
         default: MetricWords.noun(metric).capitalizedFirst
         }
     }
 
-    /// When the outcome is measured, relative to the behaviour.
+    /// When the outcome is measured, relative to the behaviour: the delay a
+    /// found row was found at, otherwise every delay tried.
     public static func timing(_ row: ConnectionBoard.Row) -> String {
-        if row.outcome == .sleepDuration && row.lag == 1 { return "night after" }
-        if row.behaviour.metric == .sleepDuration && row.lag == 0 { return "day after" }
-        return row.lag == 0 ? "same day" : "next day"
+        if row.status.finding != nil {
+            return InsightText.timing(behaviour: row.behaviour.metric, outcome: row.outcome, lag: row.lag)
+        }
+        return row.lags.lowerBound == 0 ? "within a week" : "up to a week later"
     }
 
-    /// "Caffeine and sleep the night after".
+    /// "Alcohol and heart rate variability (SDNN) the next day".
     public static func title(_ row: ConnectionBoard.Row) -> String {
-        "\(behaviourName(row.behaviour)) and \(outcomeName(row.outcome).lowercasedFirstWord) the \(timing(row))"
+        "\(behaviourName(row.behaviour)) and \(outcomeName(row.outcome).lowercasedFirstWord) \(timing(row))"
     }
 
     // MARK: Found rows
 
     /// The two groups, as less/none and more/some.
     public static func groups(_ finding: Finding) -> (less: String, more: String)? {
-        switch finding.detail {
-        case .correlation(let correlation):
-            if correlation.split == .noneVersusSome && correlation.lowGroupMaxX == 0 { return ("none", "any") }
-            let unit = correlation.x.unit
-            return (
-                "\(FindingFormatter.format(correlation.lowGroupMaxX, unit)) or less",
-                "\(FindingFormatter.format(correlation.highGroupMinX, unit)) or more"
-            )
-        case .groupDifference(let difference):
-            switch difference.condition {
-            case .shorterSleep:
-                let median = FindingFormatter.duration(difference.conditionThreshold)
-                return ("under \(median)", "\(median) or more")
-            case .workoutDay:
-                let minutes = FindingFormatter.format(difference.conditionThreshold, .minutes)
-                return ("no workout", "\(minutes) or more")
+        guard case .insight(let insight) = finding.detail, let link = insight.link else { return nil }
+        if link.split == .noneVersusSome && link.lowGroupMaxX == 0 { return ("none", "any") }
+        let (fewer, more) =
+            switch link.behaviour.unit {
+            case .clockTime: ("earlier", "later")
+            case .drinks: ("fewer", "more")
+            default: ("less", "more")
             }
-        default:
-            return nil
-        }
+        return (
+            "\(value(link.lowGroupMaxX, link.behaviour)) or \(fewer)",
+            "\(value(link.highGroupMinX, link.behaviour)) or \(more)"
+        )
     }
 
     public static func value(_ value: Double, _ metric: Metric) -> String {
@@ -87,11 +84,19 @@ public enum ConnectionLabels {
         return "\(comparison.lessDays) and \(comparison.moreDays) days · \(comparison.confidence.rawValue) confidence"
     }
 
+    /// When the habit tended to fall on the same days as another found one:
+    /// "Often on the same days as caffeine".
+    public static func overlap(_ row: ConnectionBoard.Row) -> String? {
+        guard let link = row.link else { return nil }
+        let others = (link.goesAlongWith.map { [$0] } ?? []) + link.overlapping
+        guard !others.isEmpty else { return nil }
+        return "Often on the same days as \(InsightText.list(others.map(MetricWords.noun)))"
+    }
+
     /// "Last night 6h 40m", "Yesterday 2 drinks".
     public static func latest(_ latest: ConnectionBoard.Latest, behaviour: ConnectionBehaviour) -> String {
-        let when =
-            behaviour.metric == .sleepDuration && latest.daysAgo == 0
-            ? "Last night" : MetricWords.when(latest.daysAgo).capitalizedFirst
+        let night = InsightText.dayWord(behaviour.metric, plural: false) == "night"
+        let when = night && latest.daysAgo == 0 ? "Last night" : MetricWords.when(latest.daysAgo).capitalizedFirst
         return "\(when) \(value(latest.value, behaviour.metric))"
     }
 
@@ -104,8 +109,15 @@ public enum ConnectionLabels {
         case .noClearPattern(let days): "No clear pattern in \(days) days"
         case .notEnoughVariety: "Not enough variety to compare"
         case .needsMoreDays(let have, let need): "Needs more days (\(have) of \(need))"
-        case .notRecorded(let metric): "\(habitName(metric)) not recorded in the last 90 days"
+        case .notRecorded(let metric): "\(habitName(metric)) not recorded in the last \(weeks) weeks"
         }
+    }
+
+    /// One line for every row whose habit or outcome has no data, in place
+    /// of a row each: "Not recorded in the last 13 weeks: protein and
+    /// carbohydrates".
+    public static func notRecorded(_ metrics: [Metric]) -> String {
+        "Not recorded in the last \(weeks) weeks: \(InsightText.list(metrics.map(MetricWords.noun)))"
     }
 
     public static func confidenceText(_ confidence: Confidence) -> String {
@@ -119,7 +131,7 @@ public enum ConnectionLabels {
         "Usual \(value(usual.median, metric)), range \(FindingFormatter.range(usual.low, usual.high, metric.unit))"
     }
 
-    /// "Last 90 days: 4 found, 9 with no clear pattern, 4 without enough data yet".
+    /// "Last 13 weeks: 2 found, 40 with no clear pattern, 29 without enough data yet".
     public static func summary(_ board: ConnectionBoard) -> String {
         var found = 0
         var unclear = 0
@@ -134,40 +146,16 @@ public enum ConnectionLabels {
         var parts = ["\(found) found"]
         if unclear > 0 { parts.append("\(unclear) with no clear pattern") }
         if waiting > 0 { parts.append("\(waiting) without enough data yet") }
-        return "Last \(board.windowDays) days: " + parts.joined(separator: ", ")
+        return "Last \(board.windowDays / 7) weeks: " + parts.joined(separator: ", ")
     }
 
     // MARK: Detail
 
-    /// "How this was worked out", one line each.
+    /// "How this was worked out", one line each: the same lines as the
+    /// insight's data view.
     public static func method(_ finding: Finding) -> [String] {
-        switch finding.detail {
-        case .correlation(let correlation):
-            let split =
-                correlation.split == .noneVersusSome
-                ? "Days with no \(MetricWords.noun(correlation.x)) against days with some."
-                : "The third of days with the least \(MetricWords.noun(correlation.x)) against the third with the most."
-            let difference = abs(correlation.highGroupMedianY - correlation.lowGroupMedianY)
-            return [
-                "Days compared: \(correlation.days).",
-                split,
-                "Difference between the two medians: \(value(difference, correlation.y)).",
-                "Vivra checks \(PatternCatalog.correlations.count + 2) connections together, so a pattern is "
-                    + "only shown when it's unlikely to be chance across all of them.",
-            ]
-        case .groupDifference(let difference):
-            let low = min(abs(difference.differenceLow), abs(difference.differenceHigh))
-            let high = max(abs(difference.differenceLow), abs(difference.differenceHigh))
-            return [
-                "Days compared: \(difference.withConditionDays) and \(difference.withoutConditionDays).",
-                "Difference between the two medians: \(value(abs(difference.difference), difference.outcome)), "
-                    + "95% range \(FindingFormatter.range(low, high, difference.outcome.unit)).",
-                "Vivra checks \(PatternCatalog.correlations.count + 2) connections together, so a pattern is "
-                    + "only shown when it's unlikely to be chance across all of them.",
-            ]
-        default:
-            return []
-        }
+        guard case .insight(let insight) = finding.detail else { return [] }
+        return [InsightText.evidence(for: insight)] + InsightEvidence.method(for: insight)
     }
 
     // MARK: Accessibility
@@ -183,6 +171,7 @@ public enum ConnectionLabels {
             + "over \(comparison.lessDays) days; with \(groups.more), a median of "
             + "\(value(comparison.moreMedian, row.outcome)) over \(comparison.moreDays) days. "
             + "\(confidenceText(comparison.confidence))."
+        if let overlap = overlap(row) { sentence += " \(overlap)." }
         if let latest = row.latest {
             let side = latest.side == .less ? groups.less : groups.more
             sentence += " \(self.latest(latest, behaviour: row.behaviour)), in the \(side) group."
@@ -197,7 +186,8 @@ public enum ConnectionLabels {
 
     /// Under the 28-day timeline.
     public static func timelineNote(_ row: ConnectionBoard.Row) -> String {
-        row.lag == 0 && row.behaviour.metric != .sleepDuration
+        let night = InsightText.dayWord(row.behaviour.metric, plural: false) == "night"
+        return row.lag == 0 && !night
             ? "Both are shown on the day they were recorded."
             : "Each \(MetricWords.noun(row.outcome)) value is shown on the day of the "
                 + "\(MetricWords.noun(row.behaviour.metric)) it's compared with."
@@ -209,19 +199,28 @@ public enum ConnectionLabels {
     public static let footer =
         "These are things that went together in your data. Other things often change on the same days too."
 
-    public static let explainer: [String] = [
-        "Connections puts each habit next to an outcome, using your own last 90 days.",
-        "The hollow dot is the outcome's median on days with less or none of the habit. The filled dot is "
-            + "the median on days with more or some. The shaded band is your usual range.",
-        "Vivra compares once there are 14 days with both, and only shows a connection when it's "
-            + "unlikely to be chance. It says when it found nothing clear, which is common.",
-        "These are things that went together, not reasons. Other things often change on the same days too.",
-    ]
+    public static var explainer: [String] {
+        [
+            "Connections puts each habit next to an outcome, using your own last \(weeks) weeks. Summaries and "
+                + "Patterns show the same connections.",
+            "The hollow dot is the outcome's median on days with less or none of the habit. The filled dot is "
+                + "the median on days with more or some. The shaded band is your usual range.",
+            "Vivra looks at delays from the same day to a week later, after allowing for the day of the week "
+                + "and your recent level. It compares once there are \(LinkRules.minimumPairedDays) days with "
+                + "both.",
+            "Every connection and change is checked together, so one is only shown when it's unlikely to be "
+                + "chance across all of them. Vivra says when it found nothing clear, which is common.",
+            "Days marked Unwell or Travelling, and the day after, are left out. Weight is compared week by week, "
+                + "in Summaries and Patterns.",
+            "These are things that went together, not reasons. Other things often change on the same days too.",
+        ]
+    }
 
     /// Shown while every row is waiting for more data.
-    public static let lowDataNote =
-        "Vivra compares a habit with an outcome once there are 14 days with both. "
-        + "Logging mood and drinks in Quick Log adds more to compare."
+    public static var lowDataNote: String {
+        "Vivra compares a habit with an outcome once there are \(LinkRules.minimumPairedDays) days with both. "
+            + "Logging mood and drinks in Quick Log adds more to compare."
+    }
 
     public static let noneFoundNote =
         "Vivra looked at every connection and none was clear enough to show. That's common, and useful to know."

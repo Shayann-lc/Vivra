@@ -428,15 +428,20 @@ final class AppModel {
             let calendar = environment.calendar()
             let policy = reportPolicy
             // The analysis shuffles data thousands of times, so it runs off
-            // the main thread and the screen stays responsive.
+            // the main thread and the screen stays responsive. Patterns,
+            // Connections and Today's card all come from the one analysis.
             let (found, board, todayGlance): ([Finding], ConnectionBoard, TodayGlance) = await Log.insights.measure(
                 "Patterns and glance"
             ) {
                 await Task.detached(priority: .userInitiated) {
-                    (
-                        InsightList.build(dataset, clock: clock, calendar: calendar, sourcePolicy: policy),
-                        ConnectionBoard.build(dataset, clock: clock, calendar: calendar, sourcePolicy: policy),
-                        TodayGlance.build(dataset, clock: clock, calendar: calendar, sourcePolicy: policy)
+                    let analysis = InsightAnalysis.build(
+                        dataset, clock: clock, calendar: calendar, sourcePolicy: policy)
+                    let board = ConnectionBoard.build(analysis)
+                    return (
+                        InsightList.build(analysis),
+                        board,
+                        TodayGlance.build(
+                            dataset, clock: clock, calendar: calendar, sourcePolicy: policy, connections: board)
                     )
                 }.value
             }
@@ -459,18 +464,6 @@ final class AppModel {
             clock: environment.clock,
             calendar: environment.calendar(),
             sourcePolicy: dashboardPolicy
-        )
-    }
-
-    /// The days behind a found connection, from the cached analysis window.
-    func connectionDays(_ finding: Finding) -> ConnectionDays? {
-        guard let analysisCache else { return nil }
-        return ConnectionDays.build(
-            finding,
-            dataset: analysisCache,
-            clock: environment.clock,
-            calendar: environment.calendar(),
-            sourcePolicy: reportPolicy
         )
     }
 

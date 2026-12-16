@@ -427,7 +427,7 @@ Pattern lists and the Today screen use templates only.
 
 ### Phase 7 — Connections: habits next to outcomes
 
-Status: **done in code**, CI green on Xcode 26 and 27 (approved by the owner after the Phase 6 report). The device steps and the on-device performance check are with the owner. The owner
+Status: **done in code**, CI green on Xcode 26 and 27 (approved by the owner after the Phase 6 report). The device steps and the on-device performance check are with the owner. Since Phase 9 the rows come from the Phase 9 checks (see "Connections on the Phase 9 checks" under Phase 9); the screen's layout is as below. The owner
 asked for a holistic view where people can easily see how daily behaviours go with
 outcomes, instead of walls of text, and looked to Whoop for ideas. The research and
 design are in the proposal the owner approved ("Connections"); the owner accepted
@@ -711,6 +711,38 @@ the bar below, and the story's main point never appeared. Root causes:
    unchanged and passes.
 5. **Docs:** this section and decision 12, `STYLE_GUIDE.md` (why it matters, experiments, the
    link rule), and Phase 9 steps in `DEVICE_TEST.md`.
+
+**Connections on the Phase 9 checks** (owner request after the Phase 9 report: "move the
+Connections screen to the new correction"; the owner chose "Use Phase 9 habits")
+- **Rows** are the 71 daily Phase 9 checks (the 12 behaviours above × the 6 outcomes, less
+  sleep with itself), from the same `InsightAnalysis` and the same correction as summaries and
+  Patterns. A found row is exactly a daily connection Patterns shows: the same ID, numbers and
+  days. A check that found a link the bar holds back (for example one that goes along with a
+  stronger one) shows as "no clear pattern".
+- **Habits** change from the Phase 7 list to the Phase 9 one. Workout days and stress as a
+  habit drop out of *By Habit* (the one exception to "additive changes only", approved by the
+  owner); workouts still count through training load and exercise minutes, and stress stays
+  an outcome. Bedtime, bedtime change, training load, food energy, protein and carbohydrates
+  are new.
+- **Delays:** each check picks its own delay from 0–7 days (1–7 when a daytime habit meets a
+  morning outcome). A found row names its delay; other rows say "within a week" or "up to a
+  week later".
+- **Not recorded:** a habit or outcome with no data in the last 13 weeks is one line per
+  section ("Not recorded in the last 13 weeks: protein and carbohydrates"), not a row each.
+- **Weight** isn't a row: it is compared week by week, in Summaries and Patterns, and the
+  explainer says so.
+- **Detail:** the days behind a found row are exactly the link's two groups, so the counts and
+  medians on the row add up from the listed days; the method lines are the same as the data
+  view's. A row also says when its habit often falls on the same days as another found one.
+- **Today:** *Worth noticing* falls back to the strongest found row (highest confidence, then
+  the largest difference against the usual range) instead of a Phase 7 pattern.
+- **Once per refresh:** Patterns, Connections and Today's card come from one analysis.
+- **Done when:** Linux tests show every found row equals the matching Phase 9 connection on
+  sample data (four seeds) and the synthetic story, random data shows no found row (ten
+  seeds), and each row's days rebuild its numbers; CI is green on Xcode 26 and 27; this note
+  and the Connections steps in `DEVICE_TEST.md` are updated. Sample data gives 2–4 found rows
+  on each of 90 consecutive dates (sleep with HRV and with resting heart rate on all of them),
+  against 4 from the Phase 7 checks.
 
 ## 8. Strava — what the terms say and my recommendation
 
