@@ -24,6 +24,7 @@ struct InsightsView: View {
                 MetricDetailView(model: model, metric: metric)
             }
         }
+        .researchSourcesSheet()
     }
 }
 

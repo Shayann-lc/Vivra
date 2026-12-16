@@ -95,6 +95,7 @@ struct TodayView: View {
             .sheet(isPresented: $customizing) { CardEditorView(preferences: model.preferences) }
             .sheet(isPresented: $showingSettings) { SettingsView(model: model) }
         }
+        .researchSourcesSheet()
     }
 }
 

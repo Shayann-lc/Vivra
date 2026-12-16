@@ -9,12 +9,18 @@ struct ResearchNoteView: View {
     let card: EvidenceCard?
     /// Shown above the card when the person's own data goes the other way.
     var differs = false
+    /// The screen's presenter, when it has one (`researchSourcesSheet()`).
+    @Environment(ResearchSources.self) private var researchSources: ResearchSources?
     @State private var showingSources = false
 
     var body: some View {
         if let card {
             Button {
-                showingSources = true
+                if let researchSources {
+                    researchSources.card = card
+                } else {
+                    showingSources = true
+                }
             } label: {
                 HStack(alignment: .top, spacing: 10) {
                     RoundedRectangle(cornerRadius: 1.5)
@@ -76,6 +82,37 @@ struct ResearchNoteView: View {
     static func attribution(_ card: EvidenceCard) -> String {
         let citations = card.sources.map(\.shortCitation).joined(separator: "; ")
         return "\(citations) · \(EvidenceText.strength(card.strength))"
+    }
+}
+
+/// Which note's sources are open. A sheet attached inside a list row stops
+/// presenting once the list has pushed and popped a screen (a summary's
+/// "See the data behind this", then back), so screens with notes present the
+/// sources from their navigation stack instead.
+@MainActor
+@Observable
+final class ResearchSources {
+    var card: EvidenceCard?
+}
+
+extension View {
+    /// Presents the sources of any research note inside this view, including
+    /// on screens pushed onto it.
+    func researchSourcesSheet() -> some View {
+        modifier(ResearchSourcesSheet())
+    }
+}
+
+private struct ResearchSourcesSheet: ViewModifier {
+    @State private var sources = ResearchSources()
+
+    func body(content: Content) -> some View {
+        @Bindable var sources = sources
+        content
+            .environment(sources)
+            .sheet(item: $sources.card) { card in
+                EvidenceSourcesView(card: card)
+            }
     }
 }
 
