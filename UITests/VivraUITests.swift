@@ -143,6 +143,7 @@ final class VivraUITests: XCTestCase {
     private func researchSources(_ app: XCUIApplication) {
         let note = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Research'")).firstMatch
         reveal(note, in: app)
+        centre(note, in: app)
         let sources = app.navigationBars["Sources"]
         tap(note, until: sources, auditing: nil, screenshot: nil)
         audit(app, screenshot: "07f Research sources")
@@ -221,6 +222,23 @@ final class VivraUITests: XCTestCase {
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
         for _ in 0..<6 where !(element.exists && element.isHittable) {
             app.swipeUp()
+        }
+    }
+
+    /// Scrolls a short way at a time until `element` is in the middle half of
+    /// the screen. An element under the translucent navigation or tab bar
+    /// counts as hittable, but the bar takes the tap (Xcode 26 once tapped a
+    /// research note three times this way).
+    private func centre(_ element: XCUIElement, in app: XCUIApplication) {
+        let window = app.windows.firstMatch.frame
+        guard window.height > 0 else { return }
+        for _ in 0..<4 where element.exists {
+            let position = (element.frame.midY - window.minY) / window.height
+            let distance: CGFloat = position < 0.25 ? 0.3 : position > 0.75 ? -0.3 : 0
+            if distance == 0 { return }
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5 - distance / 2))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5 + distance / 2))
+            start.press(forDuration: 0.05, thenDragTo: end)
         }
     }
 
