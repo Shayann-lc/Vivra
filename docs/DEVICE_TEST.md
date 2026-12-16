@@ -404,6 +404,9 @@ every summary should say nothing cleared the bar.
 2. ✅ The medians in the paragraph match the values listed (count them for one item).
 3. Insights › Summaries › Patterns. ✅ The count matches the list; each pattern shows
    its evidence, why it matters, and a link to its data.
+4. On Data Behind This, pull down from the top of the list, then go straight back
+   and tap a **Research** note in the weekly summary. ✅ Its Sources sheet opens.
+   (The UI test once saw it fail to open after a pull there on iOS 26.)
 
 ## D. Accessibility
 

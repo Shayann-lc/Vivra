@@ -160,17 +160,21 @@ final class VivraUITests: XCTestCase {
         goBack(from: evidence, in: app)
     }
 
-    /// Leaves a pushed screen, whose navigation bar is `screen`. Scrolls back
-    /// to the top first so the bar shows again (iOS 27 can hide it once
-    /// scrolled), then taps back; the edge swipe is the fallback, tried until
-    /// the screen has gone.
+    /// Leaves a pushed screen, whose navigation bar is `screen`: taps back,
+    /// or (iOS 27, which doesn't report the button in the bar) scrolls to the
+    /// top and swipes from the edge, until the screen has gone. It only
+    /// scrolls when there's no button: a pull at the top of a list that
+    /// refreshes starts a refresh, and leaving mid-refresh once stopped the
+    /// next sheet from opening on iOS 26.
     private func goBack(from screen: XCUIElement, in app: XCUIApplication) {
-        app.swipeDown()
-        app.swipeDown()
-        for _ in 1...3 where screen.exists {
+        for attempt in 1...3 where screen.exists {
             let back = app.navigationBars.buttons.firstMatch
             if back.waitForExistence(timeout: 5) && back.isHittable {
                 back.tap()
+            } else if attempt == 1 {
+                app.swipeDown()
+                app.swipeDown()
+                continue
             } else {
                 app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
                     .press(
