@@ -46,7 +46,10 @@ struct ChoiceControl<Value: Hashable>: View {
                     selection = option.value
                 } label: {
                     HStack {
+                        // Grows downwards when the text gets bigger, so the
+                        // label wraps instead of clipping.
                         Text(option.label)
+                            .fixedSize(horizontal: false, vertical: true)
                         Spacer()
                         if selection == option.value {
                             Image(systemName: "checkmark")
