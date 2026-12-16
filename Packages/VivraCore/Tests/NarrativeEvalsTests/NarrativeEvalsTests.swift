@@ -468,3 +468,47 @@ private struct FailingNarrator: Narrator {
         }
     }
 }
+
+/// The before-and-after evaluation (`docs/INSIGHTS_EVAL.md`) and what it
+/// claims.
+@Suite struct InsightsEvalTests {
+    @Test func noOldFindingMeetsTheBarAndEveryNewOneDoes() {
+        for dataset in InsightsEval.datasets() {
+            let old = InsightsEval.before(dataset.data).flatMap(\.report.findings)
+            #expect(!old.isEmpty)
+            #expect(old.allSatisfy { LegacyBar.meets($0).count < InsightCriterion.allCases.count })
+            let new = InsightsEval.after(dataset.data).reports.flatMap(\.report.findings)
+            #expect(!new.isEmpty, "\(dataset.name)")
+            for finding in new {
+                guard case .insight(let insight) = finding.detail else { continue }
+                #expect(InsightBar.passes(insight), "\(finding.id)")
+            }
+        }
+    }
+
+    @Test func theScriptedStoryIsTold() {
+        let story = InsightsEval.datasets()[1].data
+        let weekly = InsightsEval.after(story).reports.first { $0.kind == .weekly }!.report
+        let insights = weekly.findings.compactMap { finding -> Insight? in
+            if case .insight(let insight) = finding.detail { return insight }
+            return nil
+        }
+        let change = insights.first { $0.id == "change.heartRateVariability.down" }
+        #expect(change?.explainedChange?.alongside.contains { $0.metric == .bedtime } == true)
+        let alcohol = insights.first { $0.link?.behaviour == .alcohol }
+        #expect(alcohol?.link?.outcome == .heartRateVariability)
+        #expect(alcohol?.link?.lag == 1)
+    }
+
+    @Test func randomDataGivesNoInsightForTheseSeeds() {
+        #expect(InsightsEval.randomSeedsWithInsights(41...46) == 0)
+    }
+
+    @Test func theReportHasEverySection() {
+        let markdown = InsightsEval.markdown(randomSeeds: 41...41, storySeeds: 7...7)
+        for heading in ["## The bar", "## The app's sample data", "## The scripted story", "## Summary"] {
+            #expect(markdown.contains(heading))
+        }
+        #expect(markdown.contains("### Before") && markdown.contains("### After"))
+    }
+}

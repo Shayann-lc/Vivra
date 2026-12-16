@@ -411,6 +411,8 @@ public struct InsightAnalysis: Sendable {
     /// Every found connection as an insight, including those shown inside a
     /// change's thread or alongside a stronger connection (for Patterns).
     public let connections: [Insight]
+    /// Candidates that failed the bar, for the evaluation (never shown).
+    public let heldBack: [Insight]
     public let excluded: ExcludedDays
     let metrics: DailyMetrics
     let calendar: DayCalendar
@@ -438,13 +440,28 @@ public struct InsightAnalysis: Sendable {
             calendar.adding(days: -$0, to: today)
         }
         let excluded = ExcludedDays.build(logs: logs, metrics: metrics, days: excludedRange, calendar: calendar)
-        let checks = LinkFinder.checks(metrics: metrics, excluded: excluded, today: today, calendar: calendar)
+        // One Benjamini–Hochberg correction across every connection, weight and
+        // change check, so data with no relationships rarely shows anything.
+        let daily = LinkFinder.drafts(metrics: metrics, excluded: excluded, today: today, calendar: calendar)
+        let weekly = WeightLinks.drafts(metrics: metrics, excluded: excluded, days: daily.days)
+        let candidates = ChangeFinder.candidates(
+            metrics: metrics, excluded: excluded, today: today, calendar: calendar)
+        let dailyCount = daily.pValues.count
+        let weeklyCount = weekly.pValues.count
+        let adjusted = Statistics.benjaminiHochberg(
+            daily.pValues + weekly.pValues + candidates.map(\.pValue))
+        let checks =
+            LinkFinder.finish(daily, adjusted: Array(adjusted[..<dailyCount]))
+            + WeightLinks.finish(weekly, adjusted: Array(adjusted[dailyCount..<(dailyCount + weeklyCount)]))
         let links = LinkFinder.links(checks)
-        let changes = ChangeFinder.changes(metrics: metrics, excluded: excluded, today: today, calendar: calendar)
-            .map {
-                ChangeExplainer.explain(
-                    $0, metrics: metrics, excluded: excluded, checks: checks, today: today, calendar: calendar)
-            }
+        let changes = ChangeFinder.finish(
+            candidates, adjusted: Array(adjusted[(dailyCount + weeklyCount)...]), metrics: metrics,
+            excluded: excluded, today: today, calendar: calendar
+        )
+        .map {
+            ChangeExplainer.explain(
+                $0, metrics: metrics, excluded: excluded, checks: checks, today: today, calendar: calendar)
+        }
         let builder = InsightBuilder(
             metrics: metrics, excluded: excluded, window: window, calendar: calendar, links: links)
 
@@ -478,7 +495,8 @@ public struct InsightAnalysis: Sendable {
         return InsightAnalysis(
             today: today, checks: checks, links: links, changes: changes,
             insights: insights.filter(InsightBar.passes).sorted(by: InsightRanking.byScore),
-            connections: connections.filter(InsightBar.passes), excluded: excluded, metrics: metrics,
+            connections: connections.filter(InsightBar.passes),
+            heldBack: insights.filter { !InsightBar.passes($0) }, excluded: excluded, metrics: metrics,
             calendar: calendar)
     }
 }

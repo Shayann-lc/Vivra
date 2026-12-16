@@ -44,7 +44,8 @@ public enum InsightEvidence {
         lines.append("Rank correlation: \(String(format: "%.2f", link.r)).")
         lines.append(
             "In shuffled versions of your own data, a link this strong came up \(percent(link.pValue)) of the "
-                + "time, or \(percent(link.adjustedPValue)) after allowing for every connection Vivra checked.")
+                + "time, or \(percent(link.adjustedPValue)) after allowing for every connection and change Vivra checked."
+        )
         lines.append(
             link.stable
                 ? "It went the same way in both halves of the last 13 weeks."
@@ -83,7 +84,8 @@ public enum InsightEvidence {
                     + "\(change.afterDays) days. Your usual range: \(range).")
         lines.append(
             "In shuffled versions of your own data, a change this clear came up \(percent(change.pValue)) of the "
-                + "time, or \(percent(change.adjustedPValue)) after allowing for every change Vivra checked.")
+                + "time, or \(percent(change.adjustedPValue)) after allowing for every connection and change Vivra checked."
+        )
         return lines
     }
 

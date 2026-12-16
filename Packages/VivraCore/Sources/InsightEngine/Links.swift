@@ -211,8 +211,57 @@ struct AdjustedSeries {
     var hasData: Bool { raw.contains { $0 != nil } }
 }
 
-/// Finds connections: every catalogue pair at every allowed lag, with one
-/// Benjamini–Hochberg correction across them (PLAN Phase 9).
+/// Adjusted series, built once per measure and shared by every check.
+final class SeriesCache {
+    let days: [Day]
+    private let metrics: DailyMetrics
+    private let excluded: ExcludedDays
+    private let calendar: DayCalendar
+    private var built: [Metric: AdjustedSeries] = [:]
+
+    init(days: [Day], metrics: DailyMetrics, excluded: ExcludedDays, calendar: DayCalendar) {
+        self.days = days
+        self.metrics = metrics
+        self.excluded = excluded
+        self.calendar = calendar
+    }
+
+    func series(_ metric: Metric) -> AdjustedSeries {
+        if let cached = built[metric] { return cached }
+        let series = AdjustedSeries(metric, days: days, metrics: metrics, excluded: excluded, calendar: calendar)
+        built[metric] = series
+        return series
+    }
+}
+
+/// Every daily pair's strongest lag and p-value, before the correction for
+/// multiple checks.
+struct LinkDrafts {
+    enum Draft {
+        case candidate(lag: Int, r: Double, pairs: Int, pValue: Double)
+        case dropped(LinkStatus)
+    }
+
+    let pairs: [LinkCatalog.Pair]
+    let drafts: [Draft]
+    let cache: SeriesCache
+    let excludedCount: Int
+
+    var days: [Day] { cache.days }
+
+    /// The p-values to correct, in draft order.
+    var pValues: [Double] {
+        drafts.compactMap {
+            if case .candidate(_, _, _, let p) = $0 { return p }
+            return nil
+        }
+    }
+}
+
+/// Finds connections: every catalogue pair at every allowed lag
+/// (PLAN Phase 9). `InsightAnalysis` corrects their p-values together with
+/// the weight and change checks; `checks` corrects daily and weekly checks
+/// on their own.
 public enum LinkFinder {
     public static func checks(
         metrics: DailyMetrics,
@@ -221,23 +270,24 @@ public enum LinkFinder {
         calendar: DayCalendar,
         pairs: [LinkCatalog.Pair] = LinkCatalog.pairs
     ) -> [LinkCheck] {
-        let days = window(today: today, calendar: calendar)
-        var series: [Metric: AdjustedSeries] = [:]
-        func adjusted(_ metric: Metric) -> AdjustedSeries {
-            if let cached = series[metric] { return cached }
-            let built = AdjustedSeries(metric, days: days, metrics: metrics, excluded: excluded, calendar: calendar)
-            series[metric] = built
-            return built
-        }
-        let excludedCount = days.filter(excluded.contains).count
+        let daily = drafts(metrics: metrics, excluded: excluded, today: today, calendar: calendar, pairs: pairs)
+        let weekly = WeightLinks.drafts(metrics: metrics, excluded: excluded, days: daily.days)
+        return finish(daily, adjusted: Statistics.benjaminiHochberg(daily.pValues))
+            + WeightLinks.finish(weekly, adjusted: Statistics.benjaminiHochberg(weekly.pValues))
+    }
 
-        enum Draft {
-            case candidate(lag: Int, r: Double, pairs: Int, pValue: Double)
-            case dropped(LinkStatus)
-        }
-        let drafts: [Draft] = pairs.map { pair in
-            let behaviour = adjusted(pair.behaviour)
-            let outcome = adjusted(pair.outcome)
+    static func drafts(
+        metrics: DailyMetrics,
+        excluded: ExcludedDays,
+        today: Day,
+        calendar: DayCalendar,
+        pairs: [LinkCatalog.Pair] = LinkCatalog.pairs
+    ) -> LinkDrafts {
+        let days = window(today: today, calendar: calendar)
+        let cache = SeriesCache(days: days, metrics: metrics, excluded: excluded, calendar: calendar)
+        let drafts: [LinkDrafts.Draft] = pairs.map { pair in
+            let behaviour = cache.series(pair.behaviour)
+            let outcome = cache.series(pair.outcome)
             guard behaviour.hasData else { return .dropped(.notRecorded(pair.behaviour)) }
             guard outcome.hasData else { return .dropped(.notRecorded(pair.outcome)) }
             let test = LinkTest(behaviour: behaviour.ranks, outcome: outcome.ranks, lags: pair.lags)
@@ -251,29 +301,28 @@ public enum LinkFinder {
             let pValue = test.pValue(observed: abs(observed.r), seed: seed(for: pair.id))
             return .candidate(lag: observed.lag, r: observed.r, pairs: observed.pairs, pValue: pValue)
         }
+        return LinkDrafts(
+            pairs: pairs, drafts: drafts, cache: cache, excludedCount: days.filter(excluded.contains).count)
+    }
 
-        let candidates = drafts.enumerated().compactMap { index, draft -> (index: Int, p: Double)? in
-            if case .candidate(_, _, _, let p) = draft { return (index, p) }
-            return nil
-        }
-        let adjustedP = Dictionary(
-            uniqueKeysWithValues: zip(candidates.map(\.index), Statistics.benjaminiHochberg(candidates.map(\.p))))
-
-        var checks = zip(pairs, drafts).enumerated().map { index, element -> LinkCheck in
-            let (pair, draft) = element
+    /// The checks, given the drafts' adjusted p-values in `pValues` order.
+    static func finish(_ drafts: LinkDrafts, adjusted: [Double]) -> [LinkCheck] {
+        var next = adjusted.makeIterator()
+        var checks = zip(drafts.pairs, drafts.drafts).map { pair, draft -> LinkCheck in
             switch draft {
             case .dropped(let status):
                 return LinkCheck(pair: pair, status: status)
             case .candidate(let lag, let r, let pairCount, let pValue):
                 let status = evaluate(
                     pair: pair, lag: lag, r: r, pairCount: pairCount, pValue: pValue,
-                    adjustedPValue: adjustedP[index]!, behaviour: adjusted(pair.behaviour),
-                    outcome: adjusted(pair.outcome), days: days, excludedCount: excludedCount)
+                    adjustedPValue: next.next() ?? 1, behaviour: drafts.cache.series(pair.behaviour),
+                    outcome: drafts.cache.series(pair.outcome), days: drafts.days,
+                    excludedCount: drafts.excludedCount)
                 return LinkCheck(pair: pair, status: status)
             }
         }
-        resolveOverlaps(&checks, series: adjusted)
-        return checks + WeightLinks.checks(metrics: metrics, excluded: excluded, days: days)
+        resolveOverlaps(&checks, series: drafts.cache.series)
+        return checks
     }
 
     /// The found links, strongest evidence first.
@@ -563,20 +612,33 @@ enum WeightLinks {
         LinkCatalog.Pair(behaviour: $0, outcome: .weight, lags: 0...0)
     }
 
-    static func checks(metrics: DailyMetrics, excluded: ExcludedDays, days: [Day]) -> [LinkCheck] {
+    /// Each pair's weekly points, r and p-value, before the correction.
+    struct Drafts {
+        enum Draft {
+            case candidate(points: [(week: Int, x: Double, y: Double)], r: Double, pValue: Double)
+            case dropped(LinkStatus)
+        }
+
+        let drafts: [Draft]
+        let days: [Day]
+        let excludedCount: Int
+
+        var pValues: [Double] {
+            drafts.compactMap {
+                if case .candidate(_, _, let p) = $0 { return p }
+                return nil
+            }
+        }
+    }
+
+    static func drafts(metrics: DailyMetrics, excluded: ExcludedDays, days: [Day]) -> Drafts {
         let weeks = stride(from: 0, to: days.count, by: LinkRules.blockDays).map {
             Array(days[$0..<min($0 + LinkRules.blockDays, days.count)])
         }
         let weight = weeks.map { week in
             Statistics.median(week.filter { !excluded.contains($0) }.compactMap { metrics.value(.weight, on: $0) })
         }
-        let excludedCount = days.filter(excluded.contains).count
-
-        enum Draft {
-            case candidate(points: [(week: Int, x: Double, y: Double)], r: Double, pValue: Double)
-            case dropped(LinkStatus)
-        }
-        let drafts: [Draft] = pairs.map { pair in
+        let drafts: [Drafts.Draft] = pairs.map { pair in
             guard metrics.hasData(pair.behaviour) else { return .dropped(.notRecorded(pair.behaviour)) }
             guard metrics.hasData(.weight) else { return .dropped(.notRecorded(.weight)) }
             var points: [(week: Int, x: Double, y: Double)] = []
@@ -599,20 +661,20 @@ enum WeightLinks {
             return .candidate(
                 points: points, r: r, pValue: pValue(points, observed: abs(r), seed: LinkFinder.seed(for: pair.id)))
         }
-        let candidates = drafts.enumerated().compactMap { index, draft -> (index: Int, p: Double)? in
-            if case .candidate(_, _, let p) = draft { return (index, p) }
-            return nil
-        }
-        let adjusted = Dictionary(
-            uniqueKeysWithValues: zip(candidates.map(\.index), Statistics.benjaminiHochberg(candidates.map(\.p))))
+        return Drafts(drafts: drafts, days: days, excludedCount: days.filter(excluded.contains).count)
+    }
 
-        return zip(pairs, drafts).enumerated().map { index, element in
-            let (pair, draft) = element
+    /// The checks, given the drafts' adjusted p-values in `pValues` order.
+    static func finish(_ drafts: Drafts, adjusted: [Double]) -> [LinkCheck] {
+        let days = drafts.days
+        let excludedCount = drafts.excludedCount
+        var next = adjusted.makeIterator()
+        return zip(pairs, drafts.drafts).map { pair, draft in
             switch draft {
             case .dropped(let status):
                 return LinkCheck(pair: pair, status: status)
             case .candidate(let points, let r, let p):
-                let adjustedP = adjusted[index]!
+                let adjustedP = next.next() ?? 1
                 guard adjustedP <= LinkRules.falseDiscoveryRate, abs(r) >= minimumR else {
                     return LinkCheck(pair: pair, status: .noClearLink(days: points.count))
                 }

@@ -28,6 +28,8 @@ public enum ChangeRules {
     /// baseline, as well as the measure's minimum effect.
     public static let minimumSpread = 0.5
     static let permutations = 1_999
+    static let maximumPermutations = 9_999
+    static let extendBelowExceedances = 5
     /// Days per shuffled block in the turning-point test: about n^(1/3) for 91
     /// days, long enough to keep runs of similar days together.
     static let blockDays = 5
@@ -80,11 +82,23 @@ public struct MeasureChange: Codable, Sendable, Equatable {
 /// Finds changes in `ChangeRules.measures` with one Benjamini–Hochberg
 /// correction across every test, and keeps one change per measure.
 public enum ChangeFinder {
+    /// Changes corrected for multiple checks among themselves. `InsightAnalysis`
+    /// corrects them together with the connection checks instead.
     public static func changes(metrics: DailyMetrics, excluded: ExcludedDays, today: Day, calendar: DayCalendar)
         -> [MeasureChange]
     {
+        let found = candidates(metrics: metrics, excluded: excluded, today: today, calendar: calendar)
+        return finish(
+            found, adjusted: Statistics.benjaminiHochberg(found.map(\.pValue)), metrics: metrics, excluded: excluded,
+            today: today, calendar: calendar)
+    }
+
+    /// Every test's best candidate and raw p-value, before the correction.
+    static func candidates(metrics: DailyMetrics, excluded: ExcludedDays, today: Day, calendar: DayCalendar)
+        -> [MeasureChange]
+    {
         let days = LinkFinder.window(today: today, calendar: calendar)
-        var candidates: [(change: MeasureChange, test: String)] = []
+        var candidates: [MeasureChange] = []
         for metric in ChangeRules.measures {
             let values = days.map { excluded.contains($0) ? nil : metrics.value(metric, on: $0) }
             guard values.contains(where: { $0 != nil }) else { continue }
@@ -93,21 +107,29 @@ public enum ChangeFinder {
             }
             let earlier = extendedDays.map { excluded.contains($0) ? nil : metrics.value(metric, on: $0) }
             if let change = turningPoint(metric, days: days, values: values, calendar: calendar) {
-                candidates.append((change, "turningPoint"))
+                candidates.append(change)
             }
             for kind in [ChangeKind.recentWeek, .recentMonth] {
                 if let change = shift(
                     metric, kind: kind, days: extendedDays + days, values: earlier + values)
                 {
-                    candidates.append((change, kind.rawValue))
+                    candidates.append(change)
                 }
             }
-            if let change = gradual(metric, days: days, values: values) { candidates.append((change, "gradual")) }
+            if let change = gradual(metric, days: days, values: values) { candidates.append(change) }
         }
-        let adjusted = Statistics.benjaminiHochberg(candidates.map(\.change.pValue))
+        return candidates
+    }
+
+    /// The changes that pass, given the candidates' adjusted p-values.
+    static func finish(
+        _ candidates: [MeasureChange], adjusted: [Double], metrics: DailyMetrics, excluded: ExcludedDays, today: Day,
+        calendar: DayCalendar
+    ) -> [MeasureChange] {
+        let days = LinkFinder.window(today: today, calendar: calendar)
         var passing: [Metric: [ChangeKind: MeasureChange]] = [:]
         for (candidate, adjustedP) in zip(candidates, adjusted) where adjustedP <= ChangeRules.falseDiscoveryRate {
-            let change = candidate.change.with(adjustedPValue: adjustedP)
+            let change = candidate.with(adjustedPValue: adjustedP)
             guard passesGates(change, metrics: metrics, excluded: excluded) else { continue }
             passing[change.metric, default: [:]][change.kind] = change
         }
@@ -182,19 +204,29 @@ public enum ChangeFinder {
         let blocks = days.count / length
         var order = Array(0..<blocks)
         var exceedances = 0
-        for _ in 0..<ChangeRules.permutations {
-            order.shuffle(using: &generator)
-            let shuffled = (0..<days.count).map { t -> Double? in
-                guard t >= offset else { return adjusted[t] }
-                return adjusted[offset + order[(t - offset) / length] * length + (t - offset) % length]
-            }
-            if let split = bestSplit(shuffled, latestStart: days.count - ChangeRules.minimumOnsetDaysAgo),
-                split.statistic >= observed.statistic - 1e-12
-            {
-                exceedances += 1
+        var done = 0
+        func run(_ count: Int) {
+            for _ in 0..<count {
+                order.shuffle(using: &generator)
+                let shuffled = (0..<days.count).map { t -> Double? in
+                    guard t >= offset else { return adjusted[t] }
+                    return adjusted[offset + order[(t - offset) / length] * length + (t - offset) % length]
+                }
+                if let split = bestSplit(shuffled, latestStart: days.count - ChangeRules.minimumOnsetDaysAgo),
+                    split.statistic >= observed.statistic - 1e-12
+                {
+                    exceedances += 1
+                }
+                done += 1
             }
         }
-        let pValue = Double(1 + exceedances) / Double(1 + ChangeRules.permutations)
+        run(ChangeRules.permutations)
+        // A very clear change gets more shuffles, so its p-value can be small
+        // enough for the correction across every check.
+        if exceedances < ChangeRules.extendBelowExceedances {
+            run(ChangeRules.maximumPermutations - ChangeRules.permutations)
+        }
+        let pValue = Double(1 + exceedances) / Double(1 + done)
         let beforeIndices = (0..<observed.start).filter { values[$0] != nil }
         let afterIndices = (observed.start..<days.count).filter { values[$0] != nil }
         return make(

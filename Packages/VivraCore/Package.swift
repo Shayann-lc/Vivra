@@ -21,6 +21,7 @@ let package = Package(
         .library(name: "Norms", targets: ["Norms"]),
         .library(name: "NarrativeEvals", targets: ["NarrativeEvals"]),
         .library(name: "Evidence", targets: ["Evidence"]),
+        .executable(name: "vivra-insights-eval", targets: ["InsightsEvalTool"]),
     ],
     targets: [
         .target(name: "VivraLogging"),
@@ -36,6 +37,7 @@ let package = Package(
         .target(
             name: "NarrativeEvals",
             dependencies: ["Evidence", "InsightEngine", "NarrativeCore", "SyncCore", "VivraModel"]),
+        .executableTarget(name: "InsightsEvalTool", dependencies: ["NarrativeEvals"]),
         .testTarget(
             name: "NarrativeEvalsTests",
             dependencies: ["NarrativeEvals", "Evidence", "InsightEngine", "NarrativeCore", "SyncCore", "VivraModel"]),
