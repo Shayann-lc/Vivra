@@ -106,3 +106,18 @@ struct Synthetic {
         set(metric, current.indices.map { index in current[index].map { $0 + effect(index) } })
     }
 }
+
+/// The 100-seed scans run the whole analysis 100 times. That's about a
+/// minute on Linux, but several times longer in the iOS simulator's Debug
+/// build with coverage, past the CI time limit. So they run in the Linux CI
+/// job on every push (PLAN Phase 9, done when 1: "Statistics (Linux tests)")
+/// and with `swift test` on a Mac; the fixed-seed checks run everywhere.
+enum LongScans {
+    static var enabled: Bool {
+        #if os(iOS)
+            false
+        #else
+            true
+        #endif
+    }
+}

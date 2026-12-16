@@ -204,16 +204,28 @@ public enum ChangeFinder {
         var order = Array(0..<blocks)
         var exceedances = 0
         var done = 0
+        let filled = adjusted.map { $0 ?? .nan }
+        var shuffled = [Double](repeating: .nan, count: days.count)
+        let latestStart = days.count - ChangeRules.minimumOnsetDaysAgo
         func run(_ count: Int) {
             for _ in 0..<count {
                 order.shuffle(using: &generator)
-                let shuffled = (0..<days.count).map { t -> Double? in
-                    guard t >= offset else { return adjusted[t] }
-                    return adjusted[offset + order[(t - offset) / length] * length + (t - offset) % length]
+                filled.withUnsafeBufferPointer { filled in
+                    order.withUnsafeBufferPointer { order in
+                        shuffled.withUnsafeMutableBufferPointer { shuffled in
+                            var t = 0
+                            while t < shuffled.count {
+                                shuffled[t] =
+                                    t < offset
+                                    ? filled[t]
+                                    : filled[offset + order[(t - offset) / length] * length + (t - offset) % length]
+                                t += 1
+                            }
+                        }
+                    }
                 }
-                if let split = bestSplit(shuffled, latestStart: days.count - ChangeRules.minimumOnsetDaysAgo),
-                    split.statistic >= observed.statistic - 1e-12
-                {
+                let split = shuffled.withUnsafeBufferPointer { bestSplit($0, latestStart: latestStart) }
+                if let split, split.statistic >= observed.statistic - 1e-12 {
                     exceedances += 1
                 }
                 done += 1
@@ -238,30 +250,60 @@ public enum ChangeFinder {
     /// `minimumSideDays` values; the after part starts no later than
     /// `latestStart`.
     static func bestSplit(_ values: [Double?], latestStart: Int) -> (start: Int, statistic: Double)? {
-        let present = values.compactMap { $0 }
-        guard present.count >= 2 * ChangeRules.minimumSideDays, let mean = Statistics.mean(present) else {
-            return nil
+        values.map { $0 ?? .nan }.withUnsafeBufferPointer { bestSplit($0, latestStart: latestStart) }
+    }
+
+    /// The same with NaN for a missing day. The shuffle test runs this
+    /// thousands of times per measure, so it uses plain loops, which stay
+    /// quick in Debug builds; the sums are added in day order.
+    static func bestSplit(_ values: UnsafeBufferPointer<Double>, latestStart: Int) -> (start: Int, statistic: Double)? {
+        guard let days = values.baseAddress else { return nil }
+        let count = values.count
+        var presentCount = 0
+        var total = 0.0
+        var t = 0
+        while t < count {
+            let value = days[t]
+            if value == value {
+                total += value
+                presentCount += 1
+            }
+            t += 1
         }
-        let variance = present.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(present.count - 1)
+        guard presentCount >= 2 * ChangeRules.minimumSideDays else { return nil }
+        let n = Double(presentCount)
+        let mean = total / n
+        var squares = 0.0
+        t = 0
+        while t < count {
+            let value = days[t]
+            if value == value { squares = squares + (value - mean) * (value - mean) }
+            t += 1
+        }
+        let variance = squares / Double(presentCount - 1)
         guard variance > 1e-12 else { return nil }
         let sd = variance.squareRoot()
-        let total = present.reduce(0, +)
-        let n = Double(present.count)
+        let minimum = Double(ChangeRules.minimumSideDays)
         var best: (start: Int, statistic: Double)?
         var beforeSum = 0.0
         var beforeCount = 0.0
-        for start in 0..<values.count {
-            if start > 0, let value = values[start - 1] {
-                beforeSum += value
-                beforeCount += 1
+        var start = 0
+        while start < count {
+            if start > 0 {
+                let value = days[start - 1]
+                if value == value {
+                    beforeSum += value
+                    beforeCount += 1
+                }
             }
             let afterCount = n - beforeCount
-            guard start <= latestStart, beforeCount >= Double(ChangeRules.minimumSideDays),
-                afterCount >= Double(ChangeRules.minimumSideDays), values[start] != nil
-            else { continue }
-            let difference = (total - beforeSum) / afterCount - beforeSum / beforeCount
-            let statistic = abs(difference) * (beforeCount * afterCount / n).squareRoot() / sd
-            if best == nil || statistic > best!.statistic { best = (start, statistic) }
+            let value = days[start]
+            if start <= latestStart, beforeCount >= minimum, afterCount >= minimum, value == value {
+                let difference = (total - beforeSum) / afterCount - beforeSum / beforeCount
+                let statistic = abs(difference) * (beforeCount * afterCount / n).squareRoot() / sd
+                if best == nil || statistic > best!.statistic { best = (start, statistic) }
+            }
+            start += 1
         }
         return best
     }

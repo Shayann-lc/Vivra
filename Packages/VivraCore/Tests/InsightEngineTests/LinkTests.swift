@@ -144,7 +144,8 @@ import VivraModel
     }
 
     /// Across 100 more seeds, at most 5% of random datasets give any link.
-    @Test func randomDataRarelyGivesLinks() {
+    @Test(.enabled(if: LongScans.enabled, "100-seed scan: runs in the Linux CI job"))
+    func randomDataRarelyGivesLinks() {
         let withLinks = (1_000..<1_100).filter { seed in
             var data = Synthetic(seed: UInt64(seed))
             data.noise()

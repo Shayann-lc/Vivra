@@ -79,7 +79,8 @@ import VivraModel
     }
 
     /// The share of 100 random people with any shown insight is at most 5%.
-    @Test func randomDataRarelyGivesAnInsight() {
+    @Test(.enabled(if: LongScans.enabled, "100-seed scan: runs in the Linux CI job"))
+    func randomDataRarelyGivesAnInsight() {
         var withInsights = 0
         for seed in 2_000..<2_100 {
             var data = Synthetic(seed: UInt64(seed))

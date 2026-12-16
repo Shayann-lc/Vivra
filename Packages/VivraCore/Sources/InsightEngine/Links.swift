@@ -483,10 +483,9 @@ struct LinkTest {
 
     /// The lag with the largest |r| among lags with enough pairs.
     func observed() -> (lag: Int, r: Double, pairs: Int)? {
-        let identity = Array(behaviour.indices)
         var best: (lag: Int, r: Double, pairs: Int)?
-        for lag in lags {
-            guard let (r, count) = Self.correlation(behaviour, outcome, order: identity, lag: lag),
+        for (lag, days) in outcomeDays() {
+            guard let (r, count) = Self.correlation(behaviour, outcome, days: days, lag: lag),
                 count >= LinkRules.minimumPairedDays
             else { continue }
             if best == nil || abs(r) > abs(best!.r) { best = (lag, r, count) }
@@ -494,26 +493,49 @@ struct LinkTest {
         return best
     }
 
+    /// For each lag, the days t whose outcome on day t + lag is present, in
+    /// day order. Days without an outcome add nothing to a correlation, so
+    /// leaving them out of the loop gives the same sums.
+    func outcomeDays() -> [(lag: Int, days: [Int])] {
+        lags.map { lag in
+            guard lag < behaviour.count else { return (lag, []) }
+            return (lag, (0..<(behaviour.count - lag)).filter { !outcome[$0 + lag].isNaN })
+        }
+    }
+
     /// (1 + shuffles at least as extreme) / (1 + shuffles).
     func pValue(observed: Double, seed: UInt64) -> Double {
         var generator = SplitMix64(seed: seed)
-        let blocks = behaviour.count / LinkRules.blockDays
+        let count = behaviour.count
+        let blockDays = LinkRules.blockDays
+        let blocks = count / blockDays
+        let lagDays = outcomeDays()
         var order = Array(0..<blocks)
+        var shuffled = [Double](repeating: .nan, count: count)
         var exceedances = 0
         var done = 0
-        var indices = [Int](repeating: 0, count: behaviour.count)
-        func run(_ count: Int) {
-            for _ in 0..<count {
+        func run(_ shuffles: Int) {
+            for _ in 0..<shuffles {
                 order.shuffle(using: &generator)
-                for t in indices.indices {
-                    let block = t / LinkRules.blockDays
-                    indices[t] =
-                        block < blocks ? order[block] * LinkRules.blockDays + t % LinkRules.blockDays : t
+                // Whole weeks move; days after the last whole week stay put.
+                behaviour.withUnsafeBufferPointer { x in
+                    order.withUnsafeBufferPointer { order in
+                        shuffled.withUnsafeMutableBufferPointer { shuffled in
+                            guard let from = x.baseAddress, let to = shuffled.baseAddress else { return }
+                            var block = 0
+                            while block < blocks {
+                                (to + block * blockDays).update(from: from + order[block] * blockDays, count: blockDays)
+                                block += 1
+                            }
+                            (to + blocks * blockDays).update(
+                                from: from + blocks * blockDays, count: count - blocks * blockDays)
+                        }
+                    }
                 }
                 var maximum = 0.0
-                for lag in lags {
-                    if let (r, count) = Self.correlation(behaviour, outcome, order: indices, lag: lag),
-                        count >= LinkRules.minimumPairedDays
+                for (lag, days) in lagDays {
+                    if let (r, pairs) = Self.correlation(shuffled, outcome, days: days, lag: lag),
+                        pairs >= LinkRules.minimumPairedDays
                     {
                         maximum = max(maximum, abs(r))
                     }
@@ -529,33 +551,47 @@ struct LinkTest {
         return Double(1 + exceedances) / Double(1 + done)
     }
 
-    /// Pearson's r between behaviour[order[t]] and outcome[t + lag] over the
-    /// pairs where both are present.
-    static func correlation(_ x: [Double], _ y: [Double], order: [Int], lag: Int) -> (r: Double, count: Int)? {
-        guard lag < x.count else { return nil }
-        var n = 0.0
-        var sumX = 0.0
-        var sumY = 0.0
-        var sumXX = 0.0
-        var sumYY = 0.0
-        var sumXY = 0.0
-        for t in 0..<(x.count - lag) {
-            let a = x[order[t]]
-            let b = y[t + lag]
-            guard !a.isNaN, !b.isNaN else { continue }
-            n += 1
-            sumX += a
-            sumY += b
-            sumXX += a * a
-            sumYY += b * b
-            sumXY += a * b
+    /// Pearson's r between x[t] and y[t + lag] over `days` (each with y
+    /// present), skipping days where x is missing. The shuffle test runs this
+    /// hundreds of thousands of times, so it reads the arrays through
+    /// pointers with a plain loop, which stays quick in Debug builds (the
+    /// app's tests and the simulator). NaN marks a missing day, and `a == a`
+    /// is false only for NaN.
+    static func correlation(_ x: [Double], _ y: [Double], days: [Int], lag: Int) -> (r: Double, count: Int)? {
+        x.withUnsafeBufferPointer { x in
+            y.withUnsafeBufferPointer { y in
+                days.withUnsafeBufferPointer { days in
+                    guard let xs = x.baseAddress, let ys = y.baseAddress, let ts = days.baseAddress else { return nil }
+                    var n = 0.0
+                    var sumX = 0.0
+                    var sumY = 0.0
+                    var sumXX = 0.0
+                    var sumYY = 0.0
+                    var sumXY = 0.0
+                    let end = days.count
+                    var i = 0
+                    while i < end {
+                        let t = ts[i]
+                        i += 1
+                        let a = xs[t]
+                        guard a == a else { continue }
+                        let b = ys[t + lag]
+                        n += 1
+                        sumX += a
+                        sumY += b
+                        sumXX += a * a
+                        sumYY += b * b
+                        sumXY += a * b
+                    }
+                    guard n > 2 else { return nil }
+                    let covariance = sumXY - sumX * sumY / n
+                    let varianceX = sumXX - sumX * sumX / n
+                    let varianceY = sumYY - sumY * sumY / n
+                    guard varianceX > 1e-9, varianceY > 1e-9 else { return nil }
+                    return (covariance / (varianceX * varianceY).squareRoot(), Int(n))
+                }
+            }
         }
-        guard n > 2 else { return nil }
-        let covariance = sumXY - sumX * sumY / n
-        let varianceX = sumXX - sumX * sumX / n
-        let varianceY = sumYY - sumY * sumY / n
-        guard varianceX > 1e-9, varianceY > 1e-9 else { return nil }
-        return (covariance / (varianceX * varianceY).squareRoot(), Int(n))
     }
 
     /// True when r has `sign` in both halves (each with enough pairs), false
@@ -708,12 +744,15 @@ enum WeightLinks {
     /// exchangeable.
     static func pValue(_ points: [(week: Int, x: Double, y: Double)], observed: Double, seed: UInt64) -> Double {
         var generator = SplitMix64(seed: seed)
-        var x = points.map(\.x)
-        let y = points.map(\.y)
+        // Spearman's ρ is Pearson's r on ranks, and a value's rank doesn't
+        // depend on where it sits, so the ranks are worked out once and
+        // shuffled exactly as the values would be.
+        var x = Statistics.ranks(points.map(\.x))
+        let y = Statistics.ranks(points.map(\.y))
         var exceedances = 0
         for _ in 0..<LinkRules.maximumPermutations {
             x.shuffle(using: &generator)
-            if let r = Statistics.spearman(x, y), abs(r) >= observed - 1e-12 { exceedances += 1 }
+            if let r = Statistics.pearson(x, y), abs(r) >= observed - 1e-12 { exceedances += 1 }
         }
         return Double(1 + exceedances) / Double(1 + LinkRules.maximumPermutations)
     }
