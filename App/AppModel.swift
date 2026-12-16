@@ -168,6 +168,9 @@ final class AppModel {
     /// The last 90+ days, loaded once per refresh and shared by patterns, the
     /// glance and metric detail.
     @ObservationIgnored private var analysisCache: HealthDataset?
+    /// Counts analysis refreshes, so one that finishes after a newer one
+    /// doesn't replace its results.
+    @ObservationIgnored private var analysisGeneration = 0
     @ObservationIgnored private var pendingRefresh: Task<Void, Never>?
 
     init(environment: AppEnvironment, defaults: UserDefaults, defaultsDomain: String?) {
@@ -417,17 +420,31 @@ final class AppModel {
 
     /// Reloads the analysis window and everything computed from it.
     func refreshAnalysis() async {
+        analysisGeneration += 1
+        let generation = analysisGeneration
         do {
             guard let dataset = try await analysisDataset() else { return }
-            analysisCache = dataset
             let clock = environment.clock
             let calendar = environment.calendar()
-            await Log.insights.measure("Patterns and glance") {
-                patterns = InsightList.build(dataset, clock: clock, calendar: calendar, sourcePolicy: reportPolicy)
-                connections = ConnectionBoard.build(
-                    dataset, clock: clock, calendar: calendar, sourcePolicy: reportPolicy)
-                glance = TodayGlance.build(dataset, clock: clock, calendar: calendar, sourcePolicy: reportPolicy)
+            let policy = reportPolicy
+            // The analysis shuffles data thousands of times, so it runs off
+            // the main thread and the screen stays responsive.
+            let (found, board, todayGlance): ([Finding], ConnectionBoard, TodayGlance) = await Log.insights.measure(
+                "Patterns and glance"
+            ) {
+                await Task.detached(priority: .userInitiated) {
+                    (
+                        InsightList.build(dataset, clock: clock, calendar: calendar, sourcePolicy: policy),
+                        ConnectionBoard.build(dataset, clock: clock, calendar: calendar, sourcePolicy: policy),
+                        TodayGlance.build(dataset, clock: clock, calendar: calendar, sourcePolicy: policy)
+                    )
+                }.value
             }
+            guard generation == analysisGeneration else { return }
+            analysisCache = dataset
+            patterns = found
+            connections = board
+            glance = todayGlance
         } catch {
             Log.app.failure("Analysis load failed", code: (error as NSError).code)
         }
@@ -516,8 +533,11 @@ final class AppModel {
             let history = try await insightHistory(repository)
             let policy = reportPolicy
             let report: InsightReport = await Log.insights.measure("Build report") {
-                InsightReports.build(
-                    kind, dataset: dataset, history: history, clock: clock, calendar: calendar, sourcePolicy: policy)
+                await Task.detached(priority: .userInitiated) {
+                    InsightReports.build(
+                        kind, dataset: dataset, history: history, clock: clock, calendar: calendar,
+                        sourcePolicy: policy)
+                }.value
             }
             let summary = await Log.narrative.measure("Compose summary") {
                 await SummaryComposer.compose(report, narrator: environment.makeNarrator(), evidence: Self.evidence)
@@ -909,6 +929,7 @@ final class AppModel {
         progress = nil
         glance = nil
         analysisCache = nil
+        analysisGeneration += 1
         comparisonChoice = .none
         birthYear = nil
 
