@@ -1,6 +1,6 @@
 # Vivra — Architecture and Phased Plan
 
-Status: **approved** (all of §11, with bundle ID and team as placeholders until signing). Phases 0–8 are done in code, with CI green on Xcode 26 and 27. The Phase 8 research notes are drafts until the owner signs them off. The device checks for Phases 1–8 (`docs/DEVICE_TEST.md`), the research-note sign-off (`docs/EVIDENCE.md`), the live eval run on the owner's Mac (`evals/README.md`) and the App Store decisions (`docs/APP_STORE.md`) are pending with the owner.
+Status: **approved** (all of §11, with bundle ID and team as placeholders until signing). Phases 0–8 are done in code, with CI green on Xcode 26 and 27. Phase 9 (insights that connect) is approved and in progress. The Phase 8 research notes are drafts until the owner signs them off. The device checks for Phases 1–8 (`docs/DEVICE_TEST.md`), the research-note sign-off (`docs/EVIDENCE.md`), the live eval run on the owner's Mac (`evals/README.md`) and the App Store decisions (`docs/APP_STORE.md`) are pending with the owner.
 
 ## 1. Decisions already made
 
@@ -17,6 +17,7 @@ Status: **approved** (all of §11, with bundle ID and team as placeholders until
 | 10 | VO2 max norms | **Every build:** Vivra points to Apple Health's Cardio Fitness levels (FRIEND-based) and ships no VO2 max table. **The owner's own non-commercial build** (`VIVRA_NONCOMMERCIAL`) also shows FRIEND 2015 treadmill medians, with citation (owner, Phase 4 kickoff). Licensing details are in `docs/NORMS.md`. |
 | 9 | Quick-log entry points | Widgets, controls and Shortcuts **open the app** at the Quick Log screen (owner, Phase 2 kickoff). **Amended in Phase 6** (owner): the Daily Summary widget shows today's check-in headline and first two sentences, from a file the app writes to an App Group container only while that widget is installed. The extension still has no database access and no shared Keychain item. |
 | 11 | Research notes | Short, reviewed summaries of published studies about groups of people ("evidence cards") ship inside the app with citations (owner, Phase 8 kickoff). **Swift picks the card, never the model**, and the card's text is shown word for word beside the model's sentence; the model never writes about research, and the validator rejects research language in model text. A card is shown in Release builds only after the owner signs it off (`docs/EVIDENCE.md`). |
+| 12 | Insights | Summaries show an insight only when it passes a five-part bar (§7, Phase 9): new beyond a single chart, against the person's own baseline, connecting measures or explaining a change, with its evidence, and saying why it matters. **Statistics, links and suggestions come from Swift; the model only words them**, and the validator also rejects links between measures that Swift didn't find. Suggestions are fixed, human-written experiments, never model text (owner, Phase 9 kickoff). |
 
 ## 2. Principles, restated as engineering rules
 
@@ -581,6 +582,119 @@ or in "Why do I feel off today?", where a research line could read as a reason.
    `APP_STORE.md` review notes, Phase 8 device steps, and twenty sentence-and-note
    pairs listed for the owner's read-through.
 7. **CI:** green on Xcode 26 and Xcode 27; the guard script is unchanged and passes.
+
+### Phase 9 — Insights that connect
+
+Status: **approved** by the owner, with every recommended answer below.
+
+**Why.** The owner found the insights unhelpful: they don't say anything new, don't
+tell a story and don't connect one measure to another. The diagnosis ran the real
+engine on the sample data and on a scripted dataset with a known story (bedtime drifting
+later over three weeks, HRV falling, training steady). None of ten insights passed
+the bar below, and the story's main point never appeared. Root causes:
+
+- **Data read but unused:** bedtime and wake time (derivable from stored sleep), nutrition,
+  workout energy, wrist temperature and breathing rate beyond single-day anomalies.
+- **Analysis:** 15 hand-picked pairs at lags 0–1; no weekday adjustment (in the scripted data
+  it hid a real sleep → HRV link and inflated alcohol → HRV); a p-value that assumes
+  independent days; week-on-week and month-on-month averages instead of a baseline; no
+  turning points; nothing that asks what moved with a change.
+- **Prompting:** the model restates one finding per sentence by design, so it can't connect
+  anything. The story has to be computed first.
+- **Presentation:** reports fill eight slots with averages, repeat the same patterns in
+  every report, never say "nothing new", and have nowhere for why it matters or what to try.
+
+**The bar.** An insight is shown only if it:
+1. tells the person something they couldn't see by glancing at a single chart;
+2. compares against their own baseline, not population targets;
+3. connects two or more measures, or explains a meaningful change in one;
+4. shows its evidence: time window, size of the change, number of days, confidence;
+5. says why it matters and, where the evidence supports it, one specific thing to try.
+
+**Decisions (owner, all as recommended)**
+1. **Why it matters** is fixed wording computed from the person's own data (how large and how
+   lasting a change is next to their last 90 days, or how consistent a connection is), plus
+   the reviewed research card when one matches (decision 11). It never says what a value means
+   for health, and the model never writes it.
+2. **Something to try** is one fixed, human-written experiment, offered only for a behaviour
+   with a found connection of medium or high confidence, phrased as an option to test ("To
+   test this, you could…"), and followed up the next week. Never a health instruction, never
+   model text. `STYLE_GUIDE.md` gets a section for it.
+3. **Strava** stays out of insights (§8) until counsel confirms otherwise.
+4. **Unwell and Travelling** join Quick Log. Tagged days and the day after are left out of
+   connection tests, as are days when sleeping wrist temperature and resting heart rate are
+   both well above the person's usual. Left-out days are counted and listed, never labelled
+   as illness.
+5. **Summaries show only insights that pass the bar**, or say that nothing new cleared it.
+   Week-on-week and 30-day averages leave the summaries; they stay on Today and in metric
+   detail. No view is removed.
+
+**Design**
+- **New measures** (derived from stored data): bedtime and wake time (clock time of the main
+  sleep, relative to midnight of the wake day), night-to-night bedtime change, and training
+  load (workout active energy; workouts without energy use the person's own median energy
+  per minute). Food energy, protein and carbohydrates join the analysis.
+- **Connections.** Every behaviour × outcome pair in one table (behaviours: sleep, bedtime,
+  bedtime change, training load, steps, exercise, food energy, protein, carbohydrates,
+  alcohol, caffeine, mindful minutes; outcomes: HRV, resting heart rate, sleep, mood,
+  energy, stress). Lags 0–7 days, starting at 1 when a daytime behaviour meets a morning
+  outcome. Values become deviations from the person's own weekday pattern and a centred
+  29-day rolling median, then ranks. The statistic is the largest |r| across lags; its
+  p-value comes from shuffling the behaviour in 7-day blocks (fixed seed per check), which
+  accounts for the lag search, weekly rhythm and runs of similar days. Benjamini–Hochberg at
+  q = 0.05 across all checks. Gates: at least 28 paired days, |r| ≥ 0.25, a concrete
+  comparison (thirds, or none against some) whose medians differ by at least the outcome's
+  minimum effect, and the same sign in both halves of the window. When two found behaviours
+  share an outcome and overlap (partial rank correlation below the gate), the weaker is
+  shown as going along with the stronger rather than on its own.
+- **Weight** is compared week by week: a behaviour's weekly mean against the next week's change
+  in weight, with at least 12 weeks.
+- **Changes.** For each tracked measure: a turning point (one change point in weekday-adjusted
+  values over the last 90 days, at least 7 days each side, tested by block shuffling, reported
+  with when it started); a gradual trend over 90 days on weekly medians (Theil–Sen and
+  Mann–Kendall, at least 10 weeks); and 7- and 30-day shifts from the person's baseline.
+  Benjamini–Hochberg at q = 0.05 across all change tests; a change must be at least the
+  measure's minimum effect and half its usual spread.
+- **Explaining a change.** Each behaviour is compared between the change window and the
+  baseline: moved, or steady. A moved behaviour whose day-level link with the outcome agrees
+  in direction "tends to go with" the change; steady ones are listed as not having changed.
+  The top one gets a count: "on nights asleep before 11, HRV was in your usual range on 7 of
+  8".
+- **Insights** are findings with structured parts: kind, measures, window and baseline window,
+  size (absolute and percent), days, confidence, the days behind every number (the trace), why
+  it matters, an optional research card, an optional experiment, and a fingerprint.
+  `InsightBar` checks the five criteria in code; anything that fails isn't shown.
+- **Ranking and memory.** Score = 0.4 × surprise + 0.4 × size and confidence + 0.2 × whether
+  the person can act on it. What was shown is read back from saved reports (no new table); an
+  insight repeats only when its direction or confidence changed or its size moved by 25% or
+  more.
+- **Weekly story.** Up to three threads, each with what changed, what tends to go with it,
+  what didn't change, why it matters, something to try and what to watch next. Threads from
+  the last weekly summary carry over as continuing, easing or resolved, with last week's
+  experiment followed up.
+- **Narrative.** The model writes one short paragraph per thread from the computed facts. The
+  validator also rejects any sentence that names two measures the thread doesn't link. Why it
+  matters, experiments and research notes are fixed text shown beside the paragraph. The
+  template renderer stays as the fallback.
+- **Other reports.** The check-in shows the top new insight, or says nothing new cleared the
+  bar. "Why do I feel off today?" shows connections whose condition was met and changes still
+  under way, with today's differences as numbers. The monthly summary covers 30- and 90-day
+  changes and trends, with each thread's status.
+
+**Definition of done**
+1. **Statistics (Linux tests):** synthetic data with known relationships (same-day, one- and
+   three-day delays, a weekday-confounded pair, overlapping behaviours, a turning point, a
+   gradual trend) is found with the right direction and delay; random data with no
+   relationships produces no shown insight for the fixed seeds in CI, and the share of 100
+   random seeds with any shown insight is at most 5%.
+2. **Before and after:** the diagnosis harness lives in the repo, and `docs/INSIGHTS_EVAL.md`
+   shows the insights before and after from the same data, each scored against the bar.
+3. **Trace:** a test rebuilds every shown insight's numbers from its listed days.
+4. **App:** summaries, weekly story and the evidence view; Unwell and Travelling in Quick Log;
+   the accessibility audit passes; CI green on Xcode 26 and Xcode 27; the guard script is
+   unchanged and passes.
+5. **Docs:** this section and decision 12, `STYLE_GUIDE.md` (why it matters, experiments, the
+   link rule), and Phase 9 steps in `DEVICE_TEST.md`.
 
 ## 8. Strava — what the terms say and my recommendation
 
