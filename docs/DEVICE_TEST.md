@@ -306,8 +306,8 @@ Use a phone with at least a few weeks of Health data and some Quick Log entries.
    with 6h 49m or less, a median of 44 ms over 30 days; …". Glance rows end with
    "within", "above" or "below your usual range".
 2. Set the largest accessibility text size. ✅ Connections and the detail are
-   readable without clipped text; the pickers become menus and the detail's two
-   groups stack.
+   readable without clipped text; the switches become lists with a checkmark
+   and the detail's two groups stack.
 
 ## D. Performance
 

@@ -25,8 +25,8 @@ struct InsightsSectionPicker: View {
 }
 
 /// A segmented control, or at the largest text sizes (where segments don't
-/// grow) one button row per option, the chosen one with a checkmark. Each
-/// row is one piece of text, so it wraps like any other row.
+/// grow) one button row per option with a checkmark, which wraps like any
+/// other row.
 struct ChoiceControl<Value: Hashable>: View {
     struct Option: Identifiable {
         let value: Value
@@ -45,17 +45,14 @@ struct ChoiceControl<Value: Hashable>: View {
                 Button {
                     selection = option.value
                 } label: {
-                    // The audit flagged the label as text that may clip when
-                    // it sat in a stack with a spacer and the checkmark, as
-                    // it did icon-and-text labels (see `IconText`).
-                    Group {
+                    HStack {
+                        Text(option.label)
+                        Spacer()
                         if selection == option.value {
-                            IconText(symbol: "checkmark", text: option.label, trailing: true)
-                        } else {
-                            Text(option.label)
+                            Image(systemName: "checkmark")
+                                .accessibilityHidden(true)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .accessibilityAddTraits(selection == option.value ? .isSelected : [])
             }
@@ -310,11 +307,9 @@ struct ConnectionComparison: View {
 struct IconText: View {
     let symbol: String
     let text: String
-    /// The icon after the words instead of before them.
-    var trailing = false
 
     var body: some View {
-        (trailing ? Text("\(text) \(Image(systemName: symbol))") : Text("\(Image(systemName: symbol)) \(text)"))
+        Text("\(Image(systemName: symbol)) \(text)")
             .accessibilityLabel(text)
     }
 }
