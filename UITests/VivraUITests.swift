@@ -79,6 +79,73 @@ final class VivraUITests: XCTestCase {
         app.terminate()
     }
 
+    /// TEMPORARY, to find what the large-text audit flags as text that may
+    /// clip (testConnectionsAtALargeTextSize passes or fails by whether the
+    /// audit can name the element). Logs every text size finding on Insights
+    /// at three text sizes and two scroll positions, three audits each, with
+    /// each element's type, label and frame. Never fails. Remove once the
+    /// cause is known.
+    func testZZDiagnoseLargeTextAudit() throws {
+        continueAfterFailure = true
+        let options = XCTExpectedFailure.Options()
+        options.isStrict = false
+        for size in ["AccessibilityL", "AccessibilityXXXL", "XXXL"] {
+            XCTExpectFailure("Diagnostic only", options: options) {
+                diagnoseInsights(category: "UICTContentSizeCategory\(size)", name: size)
+            }
+        }
+    }
+
+    private func diagnoseInsights(category: String, name: String) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-sample-data", "-UIPreferredContentSizeCategoryName", category]
+        app.launch()
+        completeOnboarding(app, audited: false)
+        let insights = tabButton("Insights", in: app)
+        _ = insights.waitForExistence(timeout: timeout)
+        for _ in 1...3 where !insights.isSelected {
+            insights.tap()
+            _ = XCTWaiter.wait(for: [XCTestExpectation(description: "Let Insights open")], timeout: 3)
+        }
+        let summary = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Last 13 weeks'")).firstMatch
+        Self.note("DIAG \(name): summary line \(summary.waitForExistence(timeout: timeout))")
+        for position in ["top", "scrolled"] {
+            if position == "scrolled" { app.swipeUp() }
+            _ = XCTWaiter.wait(for: [XCTestExpectation(description: "Let the list settle")], timeout: 2)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "DIAG \(name) \(position)"
+            shot.lifetime = .keepAlways
+            add(shot)
+            let place = "DIAG \(name) \(position)"
+            Self.note("\(place): navigation bar \(app.navigationBars.firstMatch.frame)")
+            for label in ["Connections", "Summaries", "By Outcome", "By Habit"] {
+                let matches = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label))
+                for element in matches.allElementsBoundByIndex.prefix(3) {
+                    Self.note("\(place): '\(label)' type \(element.elementType.rawValue) frame \(element.frame)")
+                }
+            }
+            for run in 1...3 {
+                do {
+                    try app.performAccessibilityAudit(for: [.dynamicType, .textClipped]) { issue in
+                        let element =
+                            issue.element.map { "\($0.elementType.rawValue) '\($0.label)' \($0.frame)" }
+                            ?? "no element"
+                        Self.note("\(place) audit \(run): \(issue.compactDescription) on \(element)")
+                        return true
+                    }
+                } catch {
+                    Self.note("\(place) audit \(run): error \((error as NSError).code)")
+                }
+                Self.note("\(place) audit \(run): done")
+            }
+        }
+        app.terminate()
+    }
+
+    private static func note(_ text: String) {
+        XCTContext.runActivity(named: text) { _ in }
+    }
+
     /// Connections (PLAN Phase 7): by outcome (audited above as "07"), by
     /// habit, one connection's detail, then back to Summaries.
     private func connections(_ app: XCUIApplication) {
