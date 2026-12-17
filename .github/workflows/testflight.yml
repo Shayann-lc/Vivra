@@ -1,0 +1,162 @@
+name: TestFlight
+
+# Builds main, signs it for the owner's team and uploads it to TestFlight, so
+# Vivra can be installed on an iPhone without the Mac. Started by hand only
+# (Actions › TestFlight › Run workflow). It uses the App Store Connect key, so
+# never add a push or pull_request trigger. One-time setup:
+# docs/APP_STORE.md §7.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  XCODEGEN_VERSION: "2.46.0"
+  XCODEGEN_SHA256: "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806"
+
+jobs:
+  upload:
+    name: Build and upload to TestFlight
+    # Xcode 27, which the owner builds with locally.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Show Xcode and macOS versions
+        run: |
+          xcodebuild -version
+          sw_vers
+
+      - name: Check setup
+        id: setup
+        env:
+          BUNDLE_ID: ${{ vars.VIVRA_BUNDLE_ID }}
+          TEAM_ID: ${{ vars.VIVRA_TEAM_ID }}
+          HAS_KEY: ${{ secrets.APP_STORE_CONNECT_KEY != '' }}
+          HAS_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID != '' }}
+          HAS_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID != '' }}
+        run: |
+          missing=()
+          [[ "$BUNDLE_ID" =~ ^[A-Za-z0-9.-]+$ ]] || missing+=("variable VIVRA_BUNDLE_ID (for example com.yourname.vivra)")
+          [[ "$TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || missing+=("variable VIVRA_TEAM_ID (10 letters and digits)")
+          [ "$HAS_KEY" = true ] || missing+=("secret APP_STORE_CONNECT_KEY")
+          [ "$HAS_KEY_ID" = true ] || missing+=("secret APP_STORE_CONNECT_KEY_ID")
+          [ "$HAS_ISSUER_ID" = true ] || missing+=("secret APP_STORE_CONNECT_ISSUER_ID")
+          for item in "${missing[@]}"; do echo "::warning::Not set up: $item"; done
+          if [ ${#missing[@]} -eq 0 ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            printf 'VIVRA_BUNDLE_ID = %s\nDEVELOPMENT_TEAM = %s\n' "$BUNDLE_ID" "$TEAM_ID" > Config/Local.xcconfig
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install XcodeGen
+        run: |
+          curl -sSLf -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Generate project
+        run: xcodegen generate
+
+      # Until the setup is finished, check that the Release build compiles for
+      # a device, then stop with what's missing.
+      - name: Build for a device without signing (setup not finished)
+        if: steps.setup.outputs.ready != 'true'
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project Vivra.xcodeproj \
+            -scheme Vivra \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Vivra.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            -quiet
+          echo "::error::The Release build compiles, but nothing was uploaded: finish the setup in docs/APP_STORE.md §7 (see the warnings above)."
+          exit 1
+
+      - name: Save the App Store Connect key
+        if: steps.setup.outputs.ready == 'true'
+        env:
+          ASC_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/private_keys"
+          key="$RUNNER_TEMP/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s\n' "$ASC_KEY" > "$key"
+          grep -q 'BEGIN PRIVATE KEY' "$key" || {
+            echo "::error::APP_STORE_CONNECT_KEY must be the whole .p8 file, including the BEGIN and END lines."
+            exit 1
+          }
+          echo "ASC_KEY_PATH=$key" >> "$GITHUB_ENV"
+
+      # Automatic signing: Xcode registers the app and widget IDs, the App
+      # Group and the profiles it needs, then signs for distribution in the
+      # cloud. The build number is the run number, so each upload is new.
+      - name: Archive
+        if: steps.setup.outputs.ready == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project Vivra.xcodeproj \
+            -scheme Vivra \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Vivra.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            -quiet
+
+      - name: Sign and upload to App Store Connect
+        if: steps.setup.outputs.ready == 'true'
+        env:
+          TEAM_ID: ${{ vars.VIVRA_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>${TEAM_ID}</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Vivra.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          echo "::notice::Build $BUILD_NUMBER is uploaded. It shows in TestFlight once Apple finishes processing it, usually within half an hour."
+
+      - name: Delete the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/private_keys"

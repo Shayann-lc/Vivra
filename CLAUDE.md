@@ -62,6 +62,9 @@ decisions in `docs/APP_STORE.md` are with the owner.
   (GitHub Actions: Xcode 26 on `macos-26` and Xcode 27 on `xcode-27`; both must
   pass). A Linux Swift toolchain can build and test
   `Packages/VivraCore` only, so put logic there whenever possible.
+- TestFlight builds come from the hand-started `TestFlight` workflow (setup in
+  `docs/APP_STORE.md` §7). It uses the App Store Connect key, so keep it
+  manual-only: no push or pull_request trigger.
 - App-hosted tests (`AppTests/`) import only the app module (`@testable import
   Vivra`), never packages. The app's linker can strip package symbols the app
   doesn't use. Add helpers to the app instead (for example

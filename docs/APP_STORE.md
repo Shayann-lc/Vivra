@@ -144,10 +144,65 @@ environment which crypto provider SQLCipher.swift 4.19.0 links on Apple platform
 
 - [ ] Real bundle ID, team and widget App ID in `Config/Local.xcconfig`.
 - [ ] HealthKit capability on the App ID, with background delivery.
-- [ ] App icon (the asset catalog name is empty for now: `ASSETCATALOG_COMPILER_APPICON_NAME`).
+- [ ] App icon. A placeholder (a white V on teal) is in `App/Assets.xcassets` so
+  TestFlight accepts builds. Replace `AppIcon.appiconset/AppIcon.png` with the real
+  icon: 1024 × 1024 pixels, PNG, no transparency.
 - [ ] Privacy policy (`docs/PRIVACY_POLICY.md`): date and contact filled in, hosted,
   URL entered in App Store Connect.
 - [x] Export-compliance answer and plist key.
 - [ ] The device steps in `docs/DEVICE_TEST.md` (Phases 1–8) pass.
 - [ ] Research notes to ship are signed off in `docs/EVIDENCE.md` (status `ready`).
 - [ ] The profiling checklist in `docs/PERFORMANCE.md` has been run.
+
+## 7. TestFlight builds without the Mac
+
+The **TestFlight** workflow (`.github/workflows/testflight.yml`) builds `main` on
+GitHub's Xcode 27 machine, signs it for your team and uploads it to TestFlight. You
+then install it from the TestFlight app on your iPhone. It runs only when started by
+hand, and never on pull requests, because it uses your App Store Connect key.
+
+### One-time setup
+
+You can do all of this in a browser, including Safari on the iPhone.
+
+1. **Apple Developer Program.** TestFlight needs the paid membership. Your Team ID is
+   under developer.apple.com › Account › Membership details.
+2. **API key.** App Store Connect › Users and Access › Integrations › App Store
+   Connect API › Team Keys › **+**. Name it "GitHub TestFlight" and give it the
+   **Admin** role: signing for distribution from a build machine needs it. (The
+   first time, the Account Holder has to request API access on that page.)
+   Download the key file (`AuthKey_….p8`). You can only download it once. Note the
+   **Key ID** next to it and the **Issuer ID** above the list.
+3. **GitHub secrets and variables.** In the repository: Settings › Secrets and
+   variables › Actions.
+   - Secrets: `APP_STORE_CONNECT_KEY` (the whole `.p8` file, including the BEGIN
+     and END lines; on an iPhone, rename it to `.txt` in Files to open and copy
+     it), `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`.
+   - Variables: `VIVRA_BUNDLE_ID` (the bundle ID in your `Config/Local.xcconfig`)
+     and `VIVRA_TEAM_ID`.
+4. **The app in App Store Connect.** Apps › **+** › New App: iOS, your bundle ID, a
+   name (it has to be unique on the App Store; the name under the icon stays
+   "Vivra"), any SKU such as `vivra`. If your bundle ID isn't in the list yet, run
+   the workflow once: it registers the app and widget IDs and the App Group, then
+   fails at the upload. Create the app, then run it again.
+5. **Testers.** In the app's TestFlight tab › Internal Testing › **+**, make a group
+   and add yourself. Install the TestFlight app on the iPhone and accept the
+   invitation.
+
+### Each build
+
+GitHub › Actions › **TestFlight** › Run workflow (on `main`), or ask Claude to start
+it. The build shows in TestFlight once Apple has processed it, usually within half an
+hour, and TestFlight notifies you. Until the setup is finished, a run only checks that
+the Release build compiles, then fails with a list of what's missing.
+
+- **What's in it:** a Release build. Research notes that aren't `ready` in
+  `docs/EVIDENCE.md` don't show, and the non-commercial FRIEND norms aren't included.
+- **Build numbers:** the version comes from `MARKETING_VERSION` in `project.yml`; the
+  build number is the workflow's run number (and attempt), so each upload is new.
+- **Certificates:** each run is on a fresh machine, so Xcode may create a development
+  certificate each time. If the list under developer.apple.com › Certificates grows
+  long, revoke old ones. Distribution signing is cloud-managed.
+- **The key:** it can manage your App Store Connect account. GitHub keeps it
+  encrypted, and the workflow deletes its copy at the end. If it's ever exposed or
+  no longer needed, revoke it in App Store Connect.
